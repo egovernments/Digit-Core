@@ -14,10 +14,12 @@ public class DefaultDataService {
 
     private final DefaultDataJpaRepository defaultDataJpaRepository;
 
+    public DefaultDataService(DefaultDataJpaRepository defaultDataJpaRepository) {
         this.defaultDataJpaRepository = defaultDataJpaRepository;
     }
 
     public void create(@Valid DefaultDataRequest defaultDataRequest) {
+        int insertedCount = defaultDataJpaRepository.copyMessageDefinitions(defaultDataRequest.getDefaultTenantId(), defaultDataRequest.getTargetTenantId(), new Timestamp(System.currentTimeMillis()), defaultDataRequest.getLocale(), defaultDataRequest.getModules());
         log.info("Number of records inserted: {}", insertedCount);
     }
 }
