@@ -35,6 +35,7 @@ public class CorrelationIdFilter implements GlobalFilter, Ordered {
     public CorrelationIdFilter(ModifyRequestBodyGatewayFilterFactory modifyRequestBodyGatewayFilter, CorrelationIdFilterHelper correlationIdFilterHelper,
     private final CommonUtils commonUtils;
 
+    public CorrelationIdFilter(ModifyRequestBodyGatewayFilterFactory modifyRequestBodyGatewayFilter, CorrelationIdFilterHelper correlationIdFilterHelper, ApplicationProperties applicationProperties, CommonUtils commonUtils) {
 
         this.modifyRequestBodyFilter = modifyRequestBodyGatewayFilter;
         this.correlationIdFilterHelper = correlationIdFilterHelper;
@@ -59,10 +60,9 @@ public class CorrelationIdFilter implements GlobalFilter, Ordered {
             exchange.getAttributes().put(CORRELATION_ID_KEY, correlationId);
             log.debug(RECEIVED_REQUEST_MESSAGE, requestURI);
             return chain.filter(exchange);
-            return modifyRequestBodyFilter.apply(new ModifyRequestBodyGatewayFilterFactory.Config()
-                            .setRewriteFunction(Map.class, Map.class, correlationIdFilterHelper))
 
         } else {
+            return modifyRequestBodyFilter.apply(new ModifyRequestBodyGatewayFilterFactory.Config().setRewriteFunction(Map.class, Map.class, correlationIdFilterHelper)).filter(exchange, chain);
         }
     }
 
