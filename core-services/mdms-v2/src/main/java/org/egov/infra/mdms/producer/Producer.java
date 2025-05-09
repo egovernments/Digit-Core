@@ -10,8 +10,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class Producer {
 
+    private final CustomKafkaTemplate<String, Object> kafkaTemplate;
+
+    private final MultiStateInstanceUtil multiStateInstanceUtil;
+
     @Autowired
-    private CustomKafkaTemplate<String, Object> kafkaTemplate;
+    public Producer(CustomKafkaTemplate<String, Object> kafkaTemplate, MultiStateInstanceUtil multiStateInstanceUtil) {
+        this.kafkaTemplate = kafkaTemplate;
+        this.multiStateInstanceUtil = multiStateInstanceUtil;
+    }
 
 
     /**
