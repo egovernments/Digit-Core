@@ -144,7 +144,6 @@ public class EnrichmentService {
         });
 
 
-        Map<String,User> idToUserMap = userService.searchUser(requestInfo,uuids);
         Map<String,String> errorMap = new HashMap<>();
         processStateAndActions.forEach(processStateAndAction -> {
 
@@ -176,12 +175,12 @@ public class EnrichmentService {
         List<String> uuids = new LinkedList<>();
         processInstances.forEach(processInstance -> {
 
+
             if(!CollectionUtils.isEmpty(processInstance.getAssignes()))
                 uuids.addAll(processInstance.getAssignes().stream().map(User::getUuid).collect(Collectors.toList()));
 
             uuids.add(processInstance.getAssigner().getUuid());
         });
-        Map<String,User> idToUserMap = userService.searchUser(requestInfo,uuids);
         Map<String,String> errorMap = new HashMap<>();
         processInstances.forEach(processInstance -> {
 
