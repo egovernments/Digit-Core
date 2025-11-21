@@ -18,13 +18,20 @@ import java.util.stream.Collectors;
 @Service
 public class MessageRepository {
 
-	private MessageJpaRepository messageJpaRepository;
 
 	public MessageRepository(MessageJpaRepository messageJpaRepository) {
+	private final MessageJpaRepository messageJpaRepository;
+
 		this.messageJpaRepository = messageJpaRepository;
 	}
 
-	public List<Message> findByTenantIdAndLocale(Tenant tenant, String locale) {
+    @Transactional(readOnly = true)
+    public List<Message> findByTenantIdAndLocaleAndModule(Tenant tenant, String locale, String module) {
+        if (module == null || module.trim().isEmpty()) {
+                .map(org.egov.persistence.entity.Message::toDomain)
+                .collect(Collectors.toList());
+
+    }
 	}
 
 	public List<Message> findAllMessage(Tenant tenant, String locale, String module, String code) {
