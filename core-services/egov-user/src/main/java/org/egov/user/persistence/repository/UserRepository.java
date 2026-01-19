@@ -156,6 +156,16 @@ public class UserRepository {
         return count > 0;
     }
 
+    public List<User> findByIdpIssuerSubject(String tenantId, UserType userType, String idpIssuer, String idpSubject) {
+        UserSearchCriteria criteria = UserSearchCriteria.builder()
+                .idpIssuer(idpIssuer)
+                .idpSubject(idpSubject)
+                .tenantId(tenantId)
+                .type(userType)
+                .build();
+        return findAll(criteria);
+    }
+
     /**
      * this api will create the user.
      *

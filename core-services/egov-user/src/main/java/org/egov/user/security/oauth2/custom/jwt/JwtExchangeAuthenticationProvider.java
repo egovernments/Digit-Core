@@ -1,0 +1,135 @@
+package org.egov.user.security.oauth2.custom.jwt;
+
+import lombok.extern.slf4j.Slf4j;
+import org.apache.log4j.MDC;
+import org.egov.common.contract.request.RequestInfo;
+import org.egov.common.utils.MultiStateInstanceUtil;
+import org.egov.user.domain.exception.DuplicateUserNameException;
+import org.egov.user.domain.exception.UserNotFoundException;
+import org.egov.user.domain.model.Role;
+import org.egov.user.domain.model.SecureUser;
+import org.egov.user.domain.model.User;
+import org.egov.user.domain.model.enums.UserType;
+import org.egov.user.domain.service.UserService;
+import org.egov.user.domain.service.utils.EncryptionDecryptionUtil;
+import org.egov.user.web.contract.auth.OidcValidatedJwt;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
+
+
+import static java.util.Objects.isNull;
+import static org.springframework.util.StringUtils.isEmpty;
+
+@Slf4j
+@Component
+public class JwtExchangeAuthenticationProvider implements AuthenticationProvider {
+
+    private final JwtValidationService jwtValidationService;
+    private final UserService userService;
+    private final MultiStateInstanceUtil centraInstanceUtil;
+    private final EncryptionDecryptionUtil encryptionDecryptionUtil;
+
+    public JwtExchangeAuthenticationProvider(
+            JwtValidationService jwtValidationService,
+        this.jwtValidationService = jwtValidationService;
+        this.userService = userService;
+        this.centraInstanceUtil = centraInstanceUtil;
+        this.encryptionDecryptionUtil = encryptionDecryptionUtil;
+    }
+
+    @Override
+    public Authentication authenticate(Authentication authentication) {
+
+        String token = (String) authentication.getCredentials();
+
+
+        if (centraInstanceUtil.getIsEnvironmentCentralInstance()) {
+            MDC.put(UserServiceConstants.TENANTID_MDC_STRING, tenantId);
+        }
+
+        }
+        }
+
+        try {
+        }
+
+        if (user.getActive() == null || !user.getActive()) {
+        }
+        if (user.getAccountLocked() != null && user.getAccountLocked()) {
+            if (userService.isAccountUnlockAble(user)) {
+                user = unlockAccount(user, requestInfo);
+        }
+
+        List<GrantedAuthority> grantedAuths = new ArrayList<>();
+        userService.resetFailedLoginAttempts(user);
+        return new UsernamePasswordAuthenticationToken(secureUser, user.getPassword(), grantedAuths);
+    }
+
+    @Override
+    public boolean supports(Class<?> auth) {
+        return JwtExchangeAuthenticationToken.class.isAssignableFrom(auth);
+    }
+
+    private RequestInfo getRequestInfo(User user) {
+        Set<Role> domain_roles = user.getRoles();
+        List<org.egov.common.contract.request.Role> contract_roles = new ArrayList<>();
+        for (org.egov.user.domain.model.Role role : domain_roles) {
+        }
+
+                .type(user.getType() != null ? user.getType().name() : null).roles(contract_roles).build();
+    }
+
+        if (!CollectionUtils.isEmpty(jwt.getRoles())) {
+            for (String role : jwt.getRoles()) {
+                domainRole.setCode(role);
+                domainRole.setTenantId(jwt.getTenantId());
+                roles.add(domainRole);
+            }
+        }
+                .uuid(jwt.getExternalUserId())
+                .active(true)
+                .accountLocked(false)
+                .tenantId(jwt.getTenantId())
+                .roles(roles)
+                .build();
+    }
+
+
+
+    private org.egov.user.web.contract.auth.User getUser(User user) {
+                .name(user.getName()).mobileNumber(user.getMobileNumber()).emailId(user.getEmailId())
+                .locale(user.getLocale()).active(user.getActive()).type(user.getType().name())
+                .roles(toAuthRole(user.getRoles())).tenantId(user.getTenantId())
+                .build();
+
+            authUser.setPermanentCity(user.getPermanentAddress().getCity());
+
+        return authUser;
+    }
+
+    private Set<org.egov.user.web.contract.auth.Role> toAuthRole(Set<org.egov.user.domain.model.Role> domainRoles) {
+        if (domainRoles == null)
+            return new HashSet<>();
+        return domainRoles.stream().map(org.egov.user.web.contract.auth.Role::new).collect(Collectors.toSet());
+    }
+
+    /**
+     * Unlock account and disable existing failed login attempts for the user
+     *
+     * @param user to be unlocked
+     * @return Updated user
+     */
+    private User unlockAccount(User user, RequestInfo requestInfo) {
+        User userToBeUpdated = user.toBuilder()
+                .accountLocked(false)
+                .password(null)
+                .build();
+
+
+    }
+}

@@ -692,5 +692,20 @@ public class UserService {
         return defaultCountryCode;
     }
 
+    public User getUniqueUser(String issuer, String subject, String tenantId, UserType userType) {
+                .idpIssuer(issuer)
+                .idpSubject(subject)
+                .tenantId(userUtils.getStateLevelTenantForCitizen(tenantId, userType))
+                .type(userType)
+                .build();
+
+        if (isEmpty(subject) || isEmpty(tenantId) || isNull(userType)) {
+            log.error("Invalid lookup, mandatory fields are absent");
+        }
+
+        if (users.isEmpty())
+        if (users.size() > 1)
+        return users.get(0);
+    }
 
 }
