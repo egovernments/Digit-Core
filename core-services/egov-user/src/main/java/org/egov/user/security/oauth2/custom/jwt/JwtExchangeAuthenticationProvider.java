@@ -21,6 +21,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
+import javax.validation.Valid;
+import javax.validation.constraints.NotNull;
 
 import static java.util.Objects.isNull;
 import static org.springframework.util.StringUtils.isEmpty;
@@ -70,6 +72,21 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         return new UsernamePasswordAuthenticationToken(secureUser, user.getPassword(), grantedAuths);
     }
 
+    private User convertHrmsUserToUser(org.egov.user.domain.model.hrms.@Valid @NotNull User user) {
+        Set<Role> domainRoles = new HashSet<>();
+        }
+        return User.builder()
+                .uuid(user.getUserServiceUuid())
+                .id(user.getId())
+                .name(user.getName())
+                .username(user.getUserName())
+                .emailId(user.getEmailId())
+                .mobileNumber(user.getMobileNumber())
+                .mobileValidationMandatory(false)
+                .roles(domainRoles)
+                .build();
+    }
+
     @Override
     public boolean supports(Class<?> auth) {
         return JwtExchangeAuthenticationToken.class.isAssignableFrom(auth);
@@ -84,17 +101,30 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .type(user.getType() != null ? user.getType().name() : null).roles(contract_roles).build();
     }
 
+    private RequestInfo getRequestInfo(Set<String> roles, String userType, String userUuid) {
+        List<org.egov.common.contract.request.Role> contract_roles = new ArrayList<>();
+            contract_roles.add(org.egov.common.contract.request.Role.builder().code(role).name(role).build());
+        }
+
+        org.egov.common.contract.request.User userInfo = org.egov.common.contract.request.User.builder().uuid(userUuid)
+    }
+
+        List<org.egov.user.domain.model.hrms.Role> roles = new ArrayList<>();
         if (!CollectionUtils.isEmpty(jwt.getRoles())) {
             for (String role : jwt.getRoles()) {
+                org.egov.user.domain.model.hrms.Role domainRole = new org.egov.user.domain.model.hrms.Role();
                 domainRole.setCode(role);
+                domainRole.setName(role);
                 domainRole.setTenantId(jwt.getTenantId());
                 roles.add(domainRole);
             }
         }
+        return org.egov.user.domain.model.hrms.User.builder()
                 .uuid(jwt.getExternalUserId())
                 .active(true)
                 .accountLocked(false)
                 .tenantId(jwt.getTenantId())
+                .type(jwt.getUserType())
                 .roles(roles)
                 .build();
     }
