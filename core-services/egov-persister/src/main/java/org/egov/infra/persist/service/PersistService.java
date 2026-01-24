@@ -63,21 +63,19 @@ public class PersistService {
 			applicableMappings.put(document, filterMappings(map.get(topic), document));
 		}
 
-		applicableMappings.forEach((jsonObj, mappings) -> {
+			List<Mapping> mappings = entry.getValue();
+
 			for (Mapping mapping : mappings) {
-				List<QueryMap> queryMaps = mapping.getQueryMaps();
-				for (QueryMap queryMap : queryMaps) {
 					String query = queryMap.getQuery();
-					List<JsonMap> jsonMaps = queryMap.getJsonMaps();
 					String basePath = queryMap.getBasePath();
 
-					List<Object[]> rows = new LinkedList<>(persistRepository.getRows(jsonMaps, jsonObj, basePath));
 
 					persistRepository.persist(query, rows);
 				}
 
+				}
 			}
-		});
+		}
 	}
 
 	private List<Mapping> filterMappings(List<Mapping> mappings, Object json){
