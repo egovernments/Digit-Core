@@ -24,11 +24,13 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.*;
 import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
+import org.springframework.util.StringUtils;
 
 import jakarta.annotation.PostConstruct;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 
 @Configuration
@@ -60,18 +62,30 @@ public class PersisterBatchConsumerConfig {
     @Value("${persister.batch.size}")
     private Integer batchSize;
 
+    @Value("${persister.batch.topics:}")
+    private String batchTopicsConfig;
+
+
     @PostConstruct
     public void setTopics() {
+        // Parse configured batch topics from property
+        if (StringUtils.hasText(batchTopicsConfig)) {
+            configuredBatchTopics = Arrays.stream(batchTopicsConfig.split(","))
+                    .map(String::trim)
+                    .filter(StringUtils::hasText)
+                    .collect(Collectors.toSet());
+        }
+
         topicMap.getTopicMap().keySet().forEach(topic -> {
-            if(topic.contains("-batch")){
                 topics.add(topic);
             }
         });
-        log.info("Topics subscribed for batch listner: "+topics.toString());
     }
 
     @Bean("consumerFactoryBatch")
     public ConsumerFactory<String, String> consumerFactory() {
+    }
+
         Map<String, Object> props = kafkaProperties.buildConsumerProperties();
 
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, true);
@@ -112,12 +126,10 @@ public class PersisterBatchConsumerConfig {
         // set more properties
    //     properties.setPauseEnabled(true);
    //     properties.setPauseAfter(0);
-        // properties.setGenericErrorHandler(kafkaConsumerErrorHandler);
         properties.setMessageListener(indexerMessageListener);
 
         log.info("Custom KafkaListenerContainer built...");
 
-        return new KafkaMessageListenerContainer<>(consumerFactory(), properties);
     }
 
     @Bean("startBatchContainer")

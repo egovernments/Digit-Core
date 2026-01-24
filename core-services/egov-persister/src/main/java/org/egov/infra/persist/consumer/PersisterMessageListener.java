@@ -36,15 +36,8 @@ public class PersisterMessageListener implements MessageListener<String, Object>
 	@Value("${audit.generate.kafka.topic}")
 	private String auditGenerateKafkaTopic;
 
-	@Override
 	public void onMessage(ConsumerRecord<String, Object> data) {
 		String rcvData = null;
-		
-		try {
-			rcvData = objectMapper.writeValueAsString(data.value());
-		} catch (JsonProcessingException e) {
-			log.error("Failed to serialize incoming message", e);
-		}
 		persistService.persist(data.topic(),rcvData);
 
 		if(!data.topic().equalsIgnoreCase(persistAuditKafkaTopic)){
@@ -54,5 +47,10 @@ public class PersisterMessageListener implements MessageListener<String, Object>
 			kafkaTemplate.send(auditGenerateKafkaTopic, producerRecord);
 		}
 	}
+
+    @Override
+
+
+
 
 }
