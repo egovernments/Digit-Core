@@ -12,12 +12,11 @@ import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.*;
 
 import lombok.extern.slf4j.Slf4j;
 import static org.egov.tracer.constants.TracerConstants.CORRELATION_ID_MDC;
 
-import java.util.HashMap;
-import java.util.Map;
 
 @Service
 @Slf4j
@@ -43,6 +42,7 @@ public class PersisterMessageListener implements MessageListener<String, Object>
 
 		}
 	}
+
 
     @Override
 
