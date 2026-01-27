@@ -32,6 +32,7 @@ public class IDPJwtValidator implements JwtValidator {
         }
     }
 
+        }
     }
 
     private Set<String> extractRoles(AuthProperties.Provider provider, Map<String, Object> claims) {
