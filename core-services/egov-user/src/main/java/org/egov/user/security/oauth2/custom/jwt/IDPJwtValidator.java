@@ -42,7 +42,6 @@ public class IDPJwtValidator implements JwtValidator {
     }
 
 
-
     private String extractIssuerUnverified(String jwt) {
         try {
             return JWTParser.parse(jwt).getJWTClaimsSet().getIssuer();

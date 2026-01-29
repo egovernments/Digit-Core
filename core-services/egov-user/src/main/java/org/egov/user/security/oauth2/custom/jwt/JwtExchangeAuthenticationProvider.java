@@ -38,6 +38,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
     public JwtExchangeAuthenticationProvider(
             JwtValidationService jwtValidationService,
+            UserService userService, MultiStateInstanceUtil centraInstanceUtil,
         this.jwtValidationService = jwtValidationService;
         this.userService = userService;
         this.centraInstanceUtil = centraInstanceUtil;
@@ -68,8 +69,12 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         }
 
         List<GrantedAuthority> grantedAuths = new ArrayList<>();
+        grantedAuths.add(new SimpleGrantedAuthority(provider.getRolePrefix() + user.getType()));
         userService.resetFailedLoginAttempts(user);
         return new UsernamePasswordAuthenticationToken(secureUser, user.getPassword(), grantedAuths);
+    }
+
+                .findFirst()
     }
 
     private User convertHrmsUserToUser(org.egov.user.domain.model.hrms.@Valid @NotNull User user) {
@@ -96,13 +101,18 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         Set<Role> domain_roles = user.getRoles();
         List<org.egov.common.contract.request.Role> contract_roles = new ArrayList<>();
         for (org.egov.user.domain.model.Role role : domain_roles) {
+            contract_roles.add(
+                    org.egov.common.contract.request.Role.builder().code(role.getCode()).name(role.getName()).build());
         }
 
+        org.egov.common.contract.request.User userInfo = org.egov.common.contract.request.User.builder()
+                .uuid(user.getUuid())
                 .type(user.getType() != null ? user.getType().name() : null).roles(contract_roles).build();
     }
 
     private RequestInfo getRequestInfo(Set<String> roles, String userType, String userUuid) {
         List<org.egov.common.contract.request.Role> contract_roles = new ArrayList<>();
+        for (String role : roles) {
             contract_roles.add(org.egov.common.contract.request.Role.builder().code(role).name(role).build());
         }
 
@@ -126,17 +136,22 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .tenantId(jwt.getTenantId())
                 .type(jwt.getUserType())
                 .roles(roles)
+                .dob(provider.getDefaultDob())
                 .build();
     }
 
+    }
 
 
     private org.egov.user.web.contract.auth.User getUser(User user) {
+        org.egov.user.web.contract.auth.User authUser = org.egov.user.web.contract.auth.User.builder().id(user.getId())
+                .userName(user.getUsername()).uuid(user.getUuid())
                 .name(user.getName()).mobileNumber(user.getMobileNumber()).emailId(user.getEmailId())
                 .locale(user.getLocale()).active(user.getActive()).type(user.getType().name())
                 .roles(toAuthRole(user.getRoles())).tenantId(user.getTenantId())
                 .build();
 
+        if (user.getPermanentAddress() != null)
             authUser.setPermanentCity(user.getPermanentAddress().getCity());
 
         return authUser;
