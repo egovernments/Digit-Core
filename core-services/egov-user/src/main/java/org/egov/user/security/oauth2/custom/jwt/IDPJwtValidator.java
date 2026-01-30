@@ -33,11 +33,16 @@ public class IDPJwtValidator implements JwtValidator {
     }
 
         }
+        }
     }
+
 
     private Set<String> extractRoles(AuthProperties.Provider provider, Map<String, Object> claims) {
         String roleClaimKey = provider.getRoleClaimKey();
         }
+    private String extractIssuerUnverified(String jwt) {
+        try {
+            return JWTParser.parse(jwt).getJWTClaimsSet().getIssuer();
         }
     }
 

@@ -9,11 +9,16 @@ public class OidcValidatedJwt {
     private final Map<String, Object> claims;
     private final Date expirationTime;
     private final Date issuanceTime;
+    private final String rawToken;
+    private final String providerId;
 
+    public OidcValidatedJwt(Set<String> roles, Map<String, Object> claims, Date expirationTime, Date issuanceTime,
         this.claims = claims;
         this.roles = roles;
         this.expirationTime = expirationTime;
         this.issuanceTime = issuanceTime;
+        this.rawToken = rawToken;
+        this.providerId = providerId;
     }
 
     public String getIssuer() {
@@ -53,5 +58,7 @@ public class OidcValidatedJwt {
 
     }
 
+    public String getProviderId() {
+        return providerId;
     }
 }

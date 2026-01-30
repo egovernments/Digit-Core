@@ -61,6 +61,8 @@ public class JwtExchangeAuthenticationProviderTest {
                 claims.put("iss", "issuer");
                 claims.put("sub", "subject");
                 claims.put("userType", "EMPLOYEE");
+                claims.put("name", "John Doe");
+                claims.put("email", "john@example.com");
 
 
                 User user = User.builder().uuid("uuid").type(UserType.EMPLOYEE).active(true).password("password")
@@ -75,6 +77,12 @@ public class JwtExchangeAuthenticationProviderTest {
                 SecureUser secureUser = (SecureUser) result.getPrincipal();
                 assertEquals("uuid", secureUser.getUser().getUuid());
 
+                ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+                User updatedUser = userCaptor.getValue();
+                assertEquals("John Doe", updatedUser.getName());
+                assertEquals("john@example.com", updatedUser.getEmailId());
+                assertEquals(1, updatedUser.getRoles().size());
+                assertEquals("ROLE", updatedUser.getRoles().iterator().next().getCode());
 
         }
 

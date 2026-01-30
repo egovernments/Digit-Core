@@ -174,7 +174,22 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .accountLocked(false)
                 .password(null)
                 .build();
+    }
 
+    private User createUserForSsoUpdate(User user, OidcValidatedJwt jwt) {
+    }
 
     }
+    private Set<Role> toDomainRoles(Set<String> roles, String tenantId) {
+        if (CollectionUtils.isEmpty(roles)) {
+            return new HashSet<>();
+        }
+        return roles.stream()
+                .map(roleCode -> Role.builder()
+                        .code(roleCode)
+                        .tenantId(tenantId)
+                        .build())
+                .collect(Collectors.toSet());
+    }
+
 }
