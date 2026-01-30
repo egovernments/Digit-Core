@@ -12,6 +12,11 @@ public class JwtExchangeAuthenticationToken extends AbstractAuthenticationToken 
         setAuthenticated(false);
     }
 
+        super(null);
+        this.jwt = jwt;
+        setAuthenticated(false);
+    }
+
     @Override
     public Object getCredentials() {
         return jwt;
@@ -20,6 +25,8 @@ public class JwtExchangeAuthenticationToken extends AbstractAuthenticationToken 
     @Override
     public Object getPrincipal() {
         return null;
+    }
+
     }
 }
 

@@ -37,6 +37,8 @@ public class JwtExchangeAuthenticationProviderTest {
 
         private AuthProperties.Provider provider;
 
+        @Mock
+        private MsGraphService msGraphService;
 
 
 
@@ -118,6 +120,21 @@ public class JwtExchangeAuthenticationProviderTest {
                 Authentication result = authenticationProvider.authenticate(authenticationToken);
 
                 assertNotNull(result);
+        }
+
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("iss", "issuer");
+                claims.put("sub", "subject");
+                claims.put("userType", "EMPLOYEE");
+
+
+                User user = User.builder().uuid("uuid").type(UserType.EMPLOYEE).active(true)
+                                .roles(Collections.emptySet()).build();
+
+                when(userService.getUniqueUser(anyString(), anyString(), anyString(), any())).thenReturn(user);
+                authenticationProvider.authenticate(authenticationToken);
+
         }
 
         @Test

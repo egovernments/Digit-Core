@@ -49,6 +49,8 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     public Authentication authenticate(Authentication authentication) {
 
         String token = (String) authentication.getCredentials();
+        if (authentication instanceof JwtExchangeAuthenticationToken) {
+        }
 
 
         if (centraInstanceUtil.getIsEnvironmentCentralInstance()) {
@@ -75,6 +77,14 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
                 .findFirst()
+    }
+
+                }
+                }
+            }
+        }
+
+
     }
 
     private User convertHrmsUserToUser(org.egov.user.domain.model.hrms.@Valid @NotNull User user) {

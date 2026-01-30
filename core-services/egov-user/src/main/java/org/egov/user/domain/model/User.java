@@ -97,6 +97,13 @@ public class User {
     private Date lastSsoLoginAt;
     private String authProvider = "LOCAL";
 
+    // MFA (Multi-Factor Authentication) details
+    private Boolean mfaEnabled;
+    private String mfaDeviceName;
+    private String mfaPhoneLast4;
+    private Date mfaRegisteredOn;
+    private String mfaDetails;
+
     public User addAddressItem(Address addressItem) {
         if (this.addresses == null) {
             this.addresses = new HashSet<>();
