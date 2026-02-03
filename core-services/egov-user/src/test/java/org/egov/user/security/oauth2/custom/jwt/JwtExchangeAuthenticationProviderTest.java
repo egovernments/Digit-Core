@@ -135,6 +135,8 @@ public class JwtExchangeAuthenticationProviderTest {
                 when(userService.getUniqueUser(anyString(), anyString(), anyString(), any())).thenReturn(user);
                 authenticationProvider.authenticate(authenticationToken);
 
+                ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+                assertTrue(userCaptor.getValue().getMfaEnabled());
         }
 
         @Test

@@ -60,6 +60,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         }
         }
 
+
         try {
         }
 
@@ -200,6 +201,11 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                         .tenantId(tenantId)
                         .build())
                 .collect(Collectors.toSet());
+    }
+
+    /**
+     * Used before the single update so MFA is persisted in one call.
+     */
     }
 
 }

@@ -23,6 +23,7 @@ public class JwtExchangeTokenGranter extends AbstractTokenGranter {
             ClientDetails client, TokenRequest tokenRequest) {
 
 
+        }
     }
 }
 
