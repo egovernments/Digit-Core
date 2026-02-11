@@ -34,7 +34,9 @@ public class JwtExchangeAuthenticationProviderTest {
         private AuthProperties authProperties;
 
         @Mock
+        private OidcProviderSupplier oidcProviderSupplier;
 
+        @Mock
         private AuthProperties.Provider provider;
 
         @Mock
@@ -50,8 +52,11 @@ public class JwtExchangeAuthenticationProviderTest {
         public void setup() {
                 authenticationProvider = new JwtExchangeAuthenticationProvider(
                 when(authProperties.getProviders()).thenReturn(Collections.singletonList(provider));
+                when(oidcProviderSupplier.getProviders()).thenReturn(Collections.singletonList(provider));
+                when(provider.getId()).thenReturn("oidc-azure");
                 when(provider.getIssuerUri()).thenReturn("issuer");
                 when(provider.getDefaultDob()).thenReturn(1157328000000L);
+                when(provider.getDefaultEmployeeStatus()).thenReturn("EMPLOYED");
 
         }
 
@@ -122,6 +127,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 assertNotNull(result);
         }
 
+        @Test
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");

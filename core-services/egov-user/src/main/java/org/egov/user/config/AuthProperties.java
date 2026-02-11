@@ -18,9 +18,21 @@ public class AuthProperties {
     @Setter
     public static class Oidc {
         private boolean enabled = false;
+        /**
+         * Source of OIDC provider list: "static" (from auth.providers) or "mdms" (from MDMS master).
+         * When "mdms", provider config is fetched from MDMS and works for any OIDC IdP (Azure, Google, etc.).
+         */
     }
 
     @Getter
+    public static class Provider {
+        /**
+         * Optional alternate issuer values for the same provider.
+         * Useful when an IdP can emit tokens with multiple valid issuer formats
+         * (e.g. Azure AD v1 vs v2 issuer strings).
+         *
+         * Property: auth.providers[i].issuer-aliases[0..n]
+         */
 
 
         }

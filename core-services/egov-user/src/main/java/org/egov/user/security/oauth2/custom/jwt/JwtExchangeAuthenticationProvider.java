@@ -77,6 +77,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         return new UsernamePasswordAuthenticationToken(secureUser, user.getPassword(), grantedAuths);
     }
 
+        return oidcProviderSupplier.getProviders().stream()
                 .findFirst()
     }
 
@@ -90,6 +91,13 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
     private User convertHrmsUserToUser(org.egov.user.domain.model.hrms.@Valid @NotNull User user) {
         Set<Role> domainRoles = new HashSet<>();
+        if (user.getRoles() != null) {
+            for (org.egov.user.domain.model.hrms.Role role : user.getRoles()) {
+                Role domainRole = new Role();
+                domainRole.setTenantId(user.getTenantId());
+                domainRole.setCode(role.getCode());
+                domainRoles.add(domainRole);
+            }
         }
         return User.builder()
                 .uuid(user.getUserServiceUuid())
@@ -100,6 +108,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .mobileNumber(user.getMobileNumber())
                 .mobileValidationMandatory(false)
                 .roles(domainRoles)
+                .loggedInUserId(user.getId())
                 .build();
     }
 
@@ -148,9 +157,11 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .type(jwt.getUserType())
                 .roles(roles)
                 .dob(provider.getDefaultDob())
+                .createdBy(jwt.getOid())
                 .build();
     }
 
+            return null;
     }
 
 
@@ -206,6 +217,20 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     /**
      * Used before the single update so MFA is persisted in one call.
      */
+        if (user == null || mfa == null)
+            return;
+        if (mfa.getMfaEnabled() != null)
+            user.setMfaEnabled(mfa.getMfaEnabled());
+        if (mfa.getMfaPhoneLast4() != null)
+            user.setMfaPhoneLast4(mfa.getMfaPhoneLast4());
+        if (mfa.getMfaDeviceName() != null)
+            user.setMfaDeviceName(mfa.getMfaDeviceName());
+        if (mfa.getMfaDetails() != null)
+            user.setMfaDetails(mfa.getMfaDetails());
+        if (mfa.getMfaRegisteredOn() != null)
+            user.setMfaRegisteredOn(mfa.getMfaRegisteredOn());
+    }
+
     }
 
 }
