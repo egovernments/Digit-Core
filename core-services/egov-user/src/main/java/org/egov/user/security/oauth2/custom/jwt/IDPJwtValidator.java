@@ -19,6 +19,8 @@ public class IDPJwtValidator implements JwtValidator {
     private final OidcProviderSupplier oidcProviderSupplier;
 
 
+    /**
+     */
 
         this.authProperties = authProperties;
     }
@@ -67,6 +69,10 @@ public class IDPJwtValidator implements JwtValidator {
      * @return the first non-null, non-empty string, or null if all are empty
      */
     private String firstNonEmpty(String... values) {
+        return Arrays.stream(values)
+                .filter(v -> v != null && !v.isEmpty())
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -80,19 +86,53 @@ public class IDPJwtValidator implements JwtValidator {
      */
     private Set<String> extractRoles(AuthProperties.Provider provider, Map<String, Object> claims) {
         String roleClaimKey = provider.getRoleClaimKey();
+        Set<String> defaultRoles = getDefaultRoles(provider);
+
+        if (claims == null || roleClaimKey == null || claims.get(roleClaimKey) == null) {
+            return defaultRoles;
         }
+
+        Object rolesObject = claims.get(roleClaimKey);
+        if (!(rolesObject instanceof List)) {
+            return defaultRoles;
         }
+
+        @SuppressWarnings("unchecked")
+        List<String> roles = (List<String>) rolesObject;
+        Set<String> mappedRoles = roles.stream()
+                .map(rolesMapping::get)
+                .filter(Objects::nonNull)
+                .flatMap(roleString -> Arrays.stream(roleString.split(",")).map(String::trim))
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toSet());
+
+        return mappedRoles.isEmpty() ? defaultRoles : mappedRoles;
     }
 
     /**
+     * Gets default role codes from provider configuration.
      *
      * @param provider the OIDC provider configuration
+     * @return set of default role codes, empty set if not configured
      */
+    private Set<String> getDefaultRoles(AuthProperties.Provider provider) {
+        if (provider.getDefaultRoleCodes() == null || provider.getDefaultRoleCodes().trim().isEmpty()) {
+            return new HashSet<>();
+        }
+        return Arrays.stream(provider.getDefaultRoleCodes().split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toSet());
     }
 
     /**
+     * Gets role mapping from provider configuration.
      *
+     * @param provider the OIDC provider configuration
+     * @return role mapping map, or empty map if not configured
      */
+    private Map<String, String> getProviderRoleMapping(AuthProperties.Provider provider) {
+        return provider.getRoleMapping() != null ? provider.getRoleMapping() : Collections.emptyMap();
     }
 
 
@@ -141,6 +181,36 @@ public class IDPJwtValidator implements JwtValidator {
     }
 
     /**
+     * Validates that provider has required configuration for JWT decoding.
+     *
+     * @param provider the provider to validate
+     */
+    private void validateProviderConfiguration(AuthProperties.Provider provider) {
+        if (provider.getJwkSetUri() == null || provider.getJwkSetUri().trim().isEmpty()) {
+        }
+        if (provider.getIssuerUri() == null || provider.getIssuerUri().trim().isEmpty()) {
+        }
+    }
+
+    /**
+     *
+     * @param provider the OIDC provider configuration
+     * @return configured OAuth2TokenValidator
+     */
+    private OAuth2TokenValidator<Jwt> createJwtValidator(AuthProperties.Provider provider) {
+        OAuth2TokenValidator<Jwt> timestampValidator = JwtValidators.createDefault();
+        OAuth2TokenValidator<Jwt> issuerValidator = new MultiIssuerValidator(getAllowedIssuers(provider));
+        
+        List<OAuth2TokenValidator<Jwt>> validators = new java.util.ArrayList<>();
+        validators.add(timestampValidator);
+        validators.add(issuerValidator);
+        
+        }
+        
+        return new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(validators);
+    }
+
+    /**
      * Handles cases where multiple providers share the same issuer by using audience for disambiguation.
      *
      * @param issuerRaw the raw issuer claim from the token
@@ -162,6 +232,20 @@ public class IDPJwtValidator implements JwtValidator {
             return issuerMatches.get(0);
         }
 
+        // Disambiguate by audience when multiple providers share the same issuer
+        return resolveProviderByAudience(issuerRaw, issuerMatches, tokenAudiences);
+    }
+
+    /**
+     * Resolves provider from multiple issuer matches using audience disambiguation.
+     *
+     * @param issuerRaw the raw issuer claim for error messages
+     * @param issuerMatches list of providers matching the issuer
+     * @param tokenAudiences the audience claims from the token
+     * @return the matching provider configuration
+     */
+    private AuthProperties.Provider resolveProviderByAudience(String issuerRaw, 
+            List<AuthProperties.Provider> issuerMatches, List<String> tokenAudiences) {
         List<String> aud = tokenAudiences == null ? Collections.emptyList() : tokenAudiences;
         if (aud.isEmpty()) {
         }
@@ -204,10 +288,33 @@ public class IDPJwtValidator implements JwtValidator {
      */
     private Set<String> getAllowedIssuers(AuthProperties.Provider provider) {
         Set<String> issuers = new HashSet<>();
+        
+        // Add primary issuer URI
+        addNormalizedIssuer(issuers, provider.getIssuerUri());
+        
+        // Add issuer aliases
+        if (provider.getIssuerAliases() != null) {
+            provider.getIssuerAliases().stream()
+                    .forEach(alias -> addNormalizedIssuer(issuers, alias));
         }
+        
         return issuers;
     }
 
+    /**
+     * Normalizes and adds an issuer URI to the set if it's valid.
+     *
+     * @param issuers the set to add to
+     * @param issuerUri the issuer URI to normalize and add
+     */
+    private void addNormalizedIssuer(Set<String> issuers, String issuerUri) {
+        if (issuerUri == null) {
+            return;
+        }
+        String normalized = normalizeIssuer(issuerUri);
+        if (normalized != null && !normalized.isEmpty()) {
+            issuers.add(normalized);
+        }
     }
 
     /**
@@ -221,6 +328,7 @@ public class IDPJwtValidator implements JwtValidator {
         if (issuer == null) {
             return null;
         }
+        return issuer.trim().replaceAll("/+$", "");
     }
 
     /**
@@ -232,8 +340,20 @@ public class IDPJwtValidator implements JwtValidator {
      * @return true if there is at least one common audience, false otherwise
      */
     private boolean intersects(List<String> providerAudiences, List<String> tokenAudiences) {
+        if (providerAudiences == null || providerAudiences.isEmpty() 
+                || tokenAudiences == null || tokenAudiences.isEmpty()) {
             return false;
         }
+        
+        Set<String> tokenSet = tokenAudiences.stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        
+        return providerAudiences.stream()
+                .filter(Objects::nonNull)
+                .anyMatch(tokenSet::contains);
+    }
+
                 return true;
             }
         }
@@ -253,8 +373,20 @@ public class IDPJwtValidator implements JwtValidator {
 
         @Override
         public OAuth2TokenValidatorResult validate(Jwt token) {
+            if (token.getIssuer() == null) {
+                return createFailureResult("Missing issuer (iss) in token");
+            }
+            
+            String iss = token.getIssuer().toString();
+            String normalized = iss.trim().replaceAll("/+$", "");
+            
+            if (allowedIssuersNormalized.contains(normalized)) {
                 return OAuth2TokenValidatorResult.success();
             }
+            
+        }
+
+        private OAuth2TokenValidatorResult createFailureResult(String message) {
             return OAuth2TokenValidatorResult.failure(error);
         }
     }
@@ -280,7 +412,21 @@ public class IDPJwtValidator implements JwtValidator {
         @Override
         public OAuth2TokenValidatorResult validate(Jwt token) {
             List<String> aud = token.getAudience();
+            if (aud == null || aud.isEmpty()) {
+                return createFailureResult("Missing audience (aud) in token");
             }
+            
+            boolean hasMatch = aud.stream()
+                    .filter(Objects::nonNull)
+                    .anyMatch(allowedAudiences::contains);
+            
+            if (hasMatch) {
+                return OAuth2TokenValidatorResult.success();
+            }
+            
+        }
+
+        private OAuth2TokenValidatorResult createFailureResult(String message) {
             return OAuth2TokenValidatorResult.failure(error);
         }
     }
