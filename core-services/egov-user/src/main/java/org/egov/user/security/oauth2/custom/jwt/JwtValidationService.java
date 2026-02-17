@@ -14,6 +14,13 @@ public class JwtValidationService {
         this.validators = validators;
     }
 
+    /**
+     * Validates a JWT token by selecting the appropriate validator based on the issuer
+     * and delegating validation to it.
+     *
+     * @param token the JWT token string to validate
+     * @return validated JWT with extracted claims
+     */
         String issuer = extractIssuer(token);
 
         return validators.stream()
@@ -21,6 +28,12 @@ public class JwtValidationService {
                 .findFirst()
     }
 
+    /**
+     * Extracts the issuer claim from a JWT token without full validation.
+     *
+     * @param token the JWT token string
+     * @return the issuer (iss) claim value
+     */
     private String extractIssuer(String token) {
         try {
             JWT jwt = JWTParser.parse(token);
