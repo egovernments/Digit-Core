@@ -4,14 +4,21 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.log4j.MDC;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.utils.MultiStateInstanceUtil;
+import org.egov.user.config.*;
 import org.egov.user.domain.exception.DuplicateUserNameException;
 import org.egov.user.domain.exception.UserNotFoundException;
+import org.egov.user.domain.exception.sso.OidcProviderConfigException;
+import org.egov.user.domain.exception.sso.SsoMissingParamException;
+import org.egov.user.domain.exception.sso.SsoUserMappingException;
 import org.egov.user.domain.model.Role;
 import org.egov.user.domain.model.SecureUser;
 import org.egov.user.domain.model.User;
 import org.egov.user.domain.model.enums.UserType;
 import org.egov.user.domain.service.UserService;
 import org.egov.user.domain.service.utils.EncryptionDecryptionUtil;
+import org.egov.user.security.oauth2.custom.service.EmployeeCreationProfile;
+import org.egov.user.security.oauth2.custom.service.IdpGraphService;
+import org.egov.user.security.oauth2.custom.service.impl.NoOpGraphService;
 import org.egov.user.web.contract.auth.OidcValidatedJwt;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -20,11 +27,15 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import javax.validation.Valid;
 import javax.validation.constraints.NotNull;
+import java.util.*;
+import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
+import static java.util.Objects.requireNonNull;
 import static org.springframework.util.StringUtils.isEmpty;
 
 @Slf4j
@@ -34,25 +45,76 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     private final JwtValidationService jwtValidationService;
     private final UserService userService;
     private final MultiStateInstanceUtil centraInstanceUtil;
+    private final OidcProviderSupplier oidcProviderSupplier;
+    private final List<IdpGraphService> graphServices;
+    private final SsoDefaultPasswordResolver ssoDefaultPasswordResolver;
+    private final NoOpGraphService noOpGraphService;
     private final EncryptionDecryptionUtil encryptionDecryptionUtil;
 
     public JwtExchangeAuthenticationProvider(
             JwtValidationService jwtValidationService,
             UserService userService, MultiStateInstanceUtil centraInstanceUtil,
+            OidcProviderSupplier oidcProviderSupplier,
+            List<IdpGraphService> graphServices,
+            SsoDefaultPasswordResolver ssoDefaultPasswordResolver,
         this.jwtValidationService = jwtValidationService;
         this.userService = userService;
         this.centraInstanceUtil = centraInstanceUtil;
+        this.oidcProviderSupplier = oidcProviderSupplier;
+        this.graphServices = graphServices != null ? graphServices : new ArrayList<>();
+                JwtConstants.MFA_EXTRACTOR_REQUIRED_MESSAGE);
+        this.ssoDefaultPasswordResolver = ssoDefaultPasswordResolver;
+        this.noOpGraphService = noOpGraphService;
         this.encryptionDecryptionUtil = encryptionDecryptionUtil;
     }
 
+    }
+
     /**
+     * Authenticates a user using JWT exchange flow with SSO integration.
+     *
+     * <p>This method handles the complete authentication lifecycle for SSO users:
      * <ol>
+     *   <li>Validates JWT token and extracts tenant ID, user type, and provider information</li>
+     *   <li>Validates required parameters (tenant ID, user type)</li>
+     *   <li>Looks up existing user by issuer, external user ID, and tenant</li>
+     *   <li>If user exists: updates user information with latest JWT claims and MFA details</li>
+     *   <li>If user not found: creates new HRMS user with employee/project staff mapping</li>
+     *   <li>Sets creator ID from OID digits if available</li>
+     *   <li>Validates account status (active, not locked)</li>
+     *   <li>Unlocks account if eligible based on failed login attempts</li>
+     *   <li>Resets failed login attempts and returns authenticated user</li>
      * </ol>
      *
+     * <p>Handles both existing user updates and new user creation scenarios with proper
+     * exception handling for missing users, duplicate users, inactive accounts, and locked accounts.
+     *
+     * @return UsernamePasswordAuthenticationToken with authenticated SecureUser and role-based authorities
+     * @throws SsoMissingParamException if tenant ID or user type is missing/invalid
+     * @throws SsoUserMappingException if user is inactive, account is permanently locked, or duplicate user conflict
+     * @throws OidcProviderConfigException if provider configuration is not found
+     * @throws UserNotFoundException if user lookup fails (handled internally for new user creation)
+     * @throws DuplicateUserNameException if user creation results in duplicate username (fatal error)
      */
     @Override
     public Authentication authenticate(Authentication authentication) {
 
+
+
+
+
+
+    }
+
+    /**
+     * Resolves the graph/MFA enrichment service for the given provider.
+     * Returns the first implementation that supports the provider, or a no-op if none match.
+     */
+    private IdpGraphService resolveGraphService(AuthProperties.Provider provider) {
+        return graphServices.stream()
+                .filter(s -> s.supports(provider))
+                .findFirst()
+                .orElse(noOpGraphService);
         String token = (String) authentication.getCredentials();
         if (authentication instanceof JwtExchangeAuthenticationToken) {
         }
@@ -83,13 +145,31 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     /**
+     * Gets the provider configuration by provider ID and tenant ID.
      *
+     * <p>This method searches through all available OIDC providers to find a matching
+     * configuration based on both provider ID and tenant ID. The match requires exact
+     * equality for both fields with proper null checks and string trimming.
+     *
+     * <p>The search is performed as a stream operation that filters providers by:
+     * <ul>
+     *   <li>Non-null provider ID that matches the given providerId (trimmed)</li>
+     *   <li>Non-null tenant ID that exactly matches the given tenantId</li>
+     * </ul>
+     *
+     * @param providerId the provider ID to look up (must not be null)
+     * @param tenantId the tenant ID to look up (must not be null)
      * @return the matching provider configuration
+     * @throws OidcProviderConfigException if no provider is found with the given provider ID and tenant ID combination
      */
+    private AuthProperties.Provider getProviderById(String providerId, String tenantId) {
         return oidcProviderSupplier.getProviders().stream()
+                .filter(p -> p.getId() != null && p.getId().trim().equals(providerId) && p.getTenantId() !=null && p.getTenantId().equals(tenantId))
                 .findFirst()
+                .orElseThrow(() -> OidcProviderConfigException.providerNotFound(providerId));
     }
 
+    /**
                 }
                 }
             }
@@ -187,6 +267,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
      * @param provider the OIDC provider configuration
      * @return HRMS User object ready for creation
      */
+    private org.egov.user.domain.model.hrms.User convertJwtToUser(OidcValidatedJwt jwt, AuthProperties.Provider provider) {
         List<org.egov.user.domain.model.hrms.Role> roles = new ArrayList<>();
         if (!CollectionUtils.isEmpty(jwt.getRoles())) {
             for (String role : jwt.getRoles()) {
@@ -197,6 +278,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 roles.add(domainRole);
             }
         }
+
         return org.egov.user.domain.model.hrms.User.builder()
                 .uuid(jwt.getExternalUserId())
                 .active(true)
@@ -204,6 +286,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .tenantId(jwt.getTenantId())
                 .type(jwt.getUserType())
                 .roles(roles)
+                .userName(username)
                 .dob(provider.getDefaultDob())
                 .createdBy(jwt.getOid())
                 .build();

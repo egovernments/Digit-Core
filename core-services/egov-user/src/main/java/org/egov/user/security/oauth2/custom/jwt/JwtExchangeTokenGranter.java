@@ -2,6 +2,8 @@ package org.egov.user.security.oauth2.custom.jwt;
 
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.common.exceptions.OAuth2Exception;
+import org.springframework.security.oauth2.provider.*;
 import org.springframework.security.oauth2.provider.token.AbstractTokenGranter;
 import org.springframework.security.oauth2.provider.token.AuthorizationServerTokenServices;
 
@@ -23,6 +25,7 @@ public class JwtExchangeTokenGranter extends AbstractTokenGranter {
             ClientDetailsService clientDetailsService,
             OAuth2RequestFactory requestFactory) {
 
+        super(tokenServices, clientDetailsService, requestFactory, JwtConstants.GRANT_TYPE_JWT_EXCHANGE);
         this.authenticationManager = authenticationManager;
     }
 
@@ -36,8 +39,23 @@ public class JwtExchangeTokenGranter extends AbstractTokenGranter {
     @Override
     protected OAuth2Authentication getOAuth2Authentication(
             ClientDetails client, TokenRequest tokenRequest) {
+        try {
+            String jwt = tokenRequest.getRequestParameters().get(JwtConstants.PARAM_ASSERTION);
+            String tenantId = tokenRequest.getRequestParameters().get(JwtConstants.PARAM_TENANT_ID);
+            Authentication authRequest =
 
+            Authentication authResult =
+                    authenticationManager.authenticate(authRequest);
 
+            OAuth2Request storedRequest = getRequestFactory().createOAuth2Request(client, tokenRequest);
+            return new OAuth2Authentication(storedRequest, authResult);
+        } catch (org.springframework.security.core.AuthenticationException e) {
+            throw new org.springframework.security.oauth2.common.exceptions.InvalidGrantException(
+                    "JWT authentication failed: " + e.getMessage(), e);
+        }
+        catch (Exception e) {
+            throw new org.springframework.security.oauth2.common.exceptions.InvalidGrantException(
+                    "Error processing JWT exchange request: " + e.getMessage(), e);
         }
     }
 }

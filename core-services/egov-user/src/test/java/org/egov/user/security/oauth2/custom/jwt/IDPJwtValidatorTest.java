@@ -3,6 +3,8 @@ package org.egov.user.security.oauth2.custom.jwt;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.egov.user.config.AuthProperties;
 import org.egov.user.config.OidcProviderSupplier;
+import org.egov.user.domain.exception.sso.IdpJwtValidationException;
+import org.egov.user.domain.exception.sso.OidcProviderConfigException;
 import org.egov.user.web.contract.auth.OidcValidatedJwt;
 import org.junit.Before;
 import org.junit.Test;
@@ -59,6 +61,7 @@ public class IDPJwtValidatorTest {
                 String token = "header.payload.signature";
                 String issuer = "https://sts.windows.net/tenant-id/";
 
+                String tenantId = "pb.amritsar";
                 Map<String, String> roleMapping = new HashMap<>();
                 roleMapping.put("AZURE_ROLE_1", "DIGIT_ROLE_1");
 
@@ -95,8 +98,11 @@ public class IDPJwtValidatorTest {
 
                 when(jwtDecoder.decode(realLookingToken)).thenReturn(jwt);
 
+                OidcValidatedJwt result = idpJwtValidator.validate(realLookingToken, tenantId);
 
                 assertNotNull(result);
+                assertEquals("azure", result.getProviderId());
+                assertEquals(tenantId, result.getTenantId());
                 assertEquals(1, result.getRoles().size());
                 assertEquals("DIGIT_ROLE_1", result.getRoles().iterator().next());
         }
@@ -120,9 +126,35 @@ public class IDPJwtValidatorTest {
         }
 
         @Test
+        public void testValidate_InvalidToken_ParseFailed_HasCorrectErrorCode() {
+                AuthProperties.Oidc oidc = new AuthProperties.Oidc();
+                oidc.setEnabled(true);
+                when(authProperties.getOidc()).thenReturn(oidc);
+                when(oidcProviderSupplier.getProviders()).thenReturn(Collections.emptyList());
 
+                try {
+                        idpJwtValidator.validate("not-a-valid-jwt", "pb.amritsar");
+                        org.junit.Assert.fail("Expected IdpJwtValidationException");
+                } catch (IdpJwtValidationException e) {
+                        assertEquals(SsoErrorCodes.JWT_PARSE_FAILED, e.getErrorCode());
+                }
+        }
 
+        @Test
+        public void testValidate_UnknownIssuer_HasCorrectErrorCode() {
+                String token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL3Vua25vd24uaXNzdWVyLmNvbS8ifQ.x";
+                AuthProperties.Oidc oidc = new AuthProperties.Oidc();
+                oidc.setEnabled(true);
+                when(authProperties.getOidc()).thenReturn(oidc);
+                when(oidcProviderSupplier.getProviders()).thenReturn(Collections.emptyList());
 
+                try {
+                        idpJwtValidator.validate(token, "pb.amritsar");
+                        org.junit.Assert.fail("Expected OidcProviderConfigException");
+                } catch (OidcProviderConfigException e) {
+                        assertEquals(SsoErrorCodes.OIDC_PROVIDER_NOT_FOUND, e.getErrorCode());
+                }
+        }
 
 
 

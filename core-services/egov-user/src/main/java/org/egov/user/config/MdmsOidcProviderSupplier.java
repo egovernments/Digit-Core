@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "auth.oidc.providers-source", havingValue = OidcConfigConstants.PROVIDERS_SOURCE_MDMS)
 public class MdmsOidcProviderSupplier implements OidcProviderSupplier {
 
     private final RestTemplate restTemplate;
@@ -112,9 +113,11 @@ public class MdmsOidcProviderSupplier implements OidcProviderSupplier {
             req.setMdmsCriteria(mdmsCriteria);
 
             JsonNode response = restTemplate.postForObject(url, req, JsonNode.class);
+            if (response == null || !response.has(OidcConfigConstants.MDMS_RES)) {
                 log.debug("MDMS OIDC providers: no MdmsRes for tenant {}", tenantId);
                 return null;
             }
+            JsonNode moduleNode = response.get(OidcConfigConstants.MDMS_RES).get(moduleName);
             if (moduleNode == null || !moduleNode.has(masterName)) {
                 log.debug("MDMS OIDC providers: missing {}.{} for tenant {}", moduleName, masterName, tenantId);
                 return null;
@@ -148,6 +151,10 @@ public class MdmsOidcProviderSupplier implements OidcProviderSupplier {
     /** When true, provider is included; when false, provider is skipped (deactivated in MDMS). Missing = active. */
     private static boolean isProviderActive(JsonNode n) {
         if (n == null) return true;
+        if (n.has(OidcConfigConstants.KEY_ACTIVE) && !n.get(OidcConfigConstants.KEY_ACTIVE).isNull())
+            return n.get(OidcConfigConstants.KEY_ACTIVE).asBoolean(true);
+        if (n.has(OidcConfigConstants.KEY_IS_ACTIVE) && !n.get(OidcConfigConstants.KEY_IS_ACTIVE).isNull())
+            return n.get(OidcConfigConstants.KEY_IS_ACTIVE).asBoolean(true);
         return true;
     }
 
@@ -155,11 +162,17 @@ public class MdmsOidcProviderSupplier implements OidcProviderSupplier {
         return n == null || n.isNull() ? null : n.asText();
     }
 
+        if (n.has(OidcConfigConstants.KEY_ISSUER_ALIASES) && n.get(OidcConfigConstants.KEY_ISSUER_ALIASES).isArray()) {
             List<String> aliases = new ArrayList<>();
+            n.get(OidcConfigConstants.KEY_ISSUER_ALIASES).forEach(a -> aliases.add(a.asText()));
         }
+        if (n.has(OidcConfigConstants.KEY_AUDIENCES) && n.get(OidcConfigConstants.KEY_AUDIENCES).isArray()) {
             List<String> aud = new ArrayList<>();
+            n.get(OidcConfigConstants.KEY_AUDIENCES).forEach(a -> aud.add(a.asText()));
         }
         }
+        }
+            JsonNode rm = n.get(OidcConfigConstants.KEY_ROLE_MAPPING);
         }
     }
 }

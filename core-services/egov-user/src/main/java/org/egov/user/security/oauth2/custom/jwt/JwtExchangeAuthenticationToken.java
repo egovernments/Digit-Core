@@ -8,6 +8,7 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 public class JwtExchangeAuthenticationToken extends AbstractAuthenticationToken {
 
     private final String jwt;
+    private final String tenantId;
 
     /**
      * Creates a JWT exchange authentication token with only the JWT token.
@@ -17,6 +18,7 @@ public class JwtExchangeAuthenticationToken extends AbstractAuthenticationToken 
     public JwtExchangeAuthenticationToken(String jwt) {
         super(null);
         this.jwt = jwt;
+        this.tenantId = null;
         setAuthenticated(false);
     }
 
@@ -26,6 +28,7 @@ public class JwtExchangeAuthenticationToken extends AbstractAuthenticationToken 
      */
         super(null);
         this.jwt = jwt;
+        this.tenantId = tenantId;
         setAuthenticated(false);
     }
 
@@ -49,6 +52,9 @@ public class JwtExchangeAuthenticationToken extends AbstractAuthenticationToken 
         return null;
     }
 
+
+    public String getTenantId() {
+        return tenantId;
     }
 }
 

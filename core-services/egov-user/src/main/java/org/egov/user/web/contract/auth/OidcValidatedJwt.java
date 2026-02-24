@@ -13,6 +13,7 @@ public class OidcValidatedJwt {
     private final String providerId;
 
     public OidcValidatedJwt(Set<String> roles, Map<String, Object> claims, Date expirationTime, Date issuanceTime,
+            String rawToken, String providerId) {
         this.claims = claims;
         this.roles = roles;
         this.expirationTime = expirationTime;
