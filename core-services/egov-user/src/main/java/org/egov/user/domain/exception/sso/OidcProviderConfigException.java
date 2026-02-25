@@ -29,4 +29,9 @@ public class OidcProviderConfigException extends SsoException {
     public static OidcProviderConfigException providerAmbiguous(String issuer) {
         return new OidcProviderConfigException(SsoErrorCodes.OIDC_PROVIDER_AMBIGUOUS,
     }
+
+    public static OidcProviderConfigException issuerMismatch(String tokenIssuer, String providerId) {
+        return new OidcProviderConfigException(SsoErrorCodes.OIDC_ISSUER_MISMATCH,
+                "JWT issuer does not match provider configuration: tokenIssuer=" + tokenIssuer + ", providerId=" + providerId);
+    }
 }

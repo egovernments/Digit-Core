@@ -56,4 +56,6 @@ public final class OidcConfigConstants {
     public static final String DEFAULT_DESIGNATION_ID = "1f3572c4-07ce-4d58-86d3-7b6e2458e812";
     public static final String DEFAULT_DEPARTMENT_CODE = "NMCP";
 
+    /** Graph client secret: env var prefix (e.g. GRAPH_CLIENT_SECRET_OIDC_AZURE_TG). */
+    public static final String GRAPH_CLIENT_SECRET_ENV_PREFIX = "GRAPH_CLIENT_SECRET_";
 }

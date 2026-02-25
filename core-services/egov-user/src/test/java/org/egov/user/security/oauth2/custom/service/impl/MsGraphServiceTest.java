@@ -2,6 +2,7 @@ package org.egov.user.security.oauth2.custom.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.egov.user.config.AuthProperties;
+import org.egov.user.config.GraphClientSecretResolver;
 import org.egov.user.config.OidcConfigConstants;
 import org.egov.user.security.oauth2.custom.service.EmployeeCreationProfile;
 import org.junit.Before;
@@ -27,10 +28,16 @@ import static org.mockito.Mockito.when;
 public class MsGraphServiceTest {
 
     private static final String USER_OID = "26f0a779-36d5-4360-bd5f-954568d301f6";
+    private static final String TOKEN_RESPONSE = "{\"access_token\":\"mock-token\",\"expires_in\":3600}";
     private static final String USER_RESPONSE = "{\"department\":\"IT\",\"jobTitle\":\"Engineer\",\"employeeType\":\"CONTRACT\"}";
 
     @Mock
     private RestTemplate restTemplate;
+
+    @Mock
+
+    @Mock
+    private GraphClientSecretResolver secretResolver;
 
     @Mock
     private AuthProperties.Provider provider;
@@ -39,6 +46,7 @@ public class MsGraphServiceTest {
 
     @Before
     public void setup() {
+        when(secretResolver.resolve(any(AuthProperties.Provider.class))).thenReturn("secret");
     }
 
     @Test
@@ -69,6 +77,7 @@ public class MsGraphServiceTest {
         when(provider.getGraphClientId()).thenReturn("client");
         when(provider.getGraphTenantId()).thenReturn("tenant");
         when(provider.getGraphUsersUrl()).thenReturn("https://graph.microsoft.com/v1.0/users/%s");
+        when(secretResolver.resolve(provider)).thenReturn("secret");
 
         Optional<org.egov.user.security.oauth2.custom.service.EmployeeCreationProfile> result =
                 msGraphService.getEmployeeCreationProfile(provider, USER_OID);
@@ -81,6 +90,7 @@ public class MsGraphServiceTest {
         when(provider.getGraphClientId()).thenReturn("client");
         when(provider.getGraphTenantId()).thenReturn("tenant");
         when(provider.getGraphUsersUrl()).thenReturn("https://graph.microsoft.com/v1.0/users/%s");
+        when(secretResolver.resolve(provider)).thenReturn("secret");
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
                 .thenReturn(ResponseEntity.ok(USER_RESPONSE));
 
@@ -103,6 +113,7 @@ public class MsGraphServiceTest {
         when(provider.getGraphClientId()).thenReturn("client");
         when(provider.getGraphTenantId()).thenReturn("tenant");
         when(provider.getGraphUsersUrl()).thenReturn("https://graph.microsoft.com/v1.0/users/%s");
+        when(secretResolver.resolve(provider)).thenReturn("secret");
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
                 .thenReturn(ResponseEntity.ok().body(null));
 

@@ -170,7 +170,29 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     /**
+     * Ensures the JWT issuer matches the provider's issuer URI or one of its aliases.
+     * Rejects the token if there is no match (null-safe).
+     *
+     * @param jwt      the validated JWT
+     * @param provider the resolved provider configuration
+     * @throws OidcProviderConfigException if the token issuer does not match the provider
+     */
+    private void assertIssuerMatchesProvider(OidcValidatedJwt jwt, AuthProperties.Provider provider) {
+        String tokenIssuer = jwt.getIssuer();
+        if (!StringUtils.hasText(tokenIssuer)) {
+            throw OidcProviderConfigException.issuerMismatch(String.valueOf(tokenIssuer), provider.getId());
+        }
+        String issuerUri = provider.getIssuerUri();
+            return;
+        }
+        List<String> aliases = provider.getIssuerAliases();
+        if (aliases != null) {
+            for (String alias : aliases) {
+                    return;
                 }
+            }
+        }
+        throw OidcProviderConfigException.issuerMismatch(tokenIssuer, provider.getId());
                 }
             }
         }
@@ -351,6 +373,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     }
+
     }
 
     /**

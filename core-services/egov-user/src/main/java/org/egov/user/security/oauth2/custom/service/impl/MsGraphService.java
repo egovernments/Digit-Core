@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.user.config.AuthProperties;
+import org.egov.user.config.GraphClientSecretResolver;
 import org.egov.user.config.OidcConfigConstants;
 import org.egov.user.domain.exception.sso.MfaEnrichmentException;
 import org.egov.user.domain.model.User;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
@@ -34,6 +36,13 @@ public class MsGraphService implements IdpGraphService {
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
+    private final GraphClientSecretResolver secretResolver;
+
+    public MsGraphService(RestTemplate restTemplate, ObjectMapper objectMapper,
+        this.restTemplate = restTemplate;
+        this.objectMapper = objectMapper;
+        this.secretResolver = secretResolver;
+    }
 
     @Override
     public boolean supports(AuthProperties.Provider provider) {
@@ -52,6 +61,7 @@ public class MsGraphService implements IdpGraphService {
     @Override
     public void enrichUserWithMfaDetails(User user, AuthProperties.Provider provider, String userOidForGraph) {
         if (user == null || provider == null) return;
+        if (!StringUtils.hasText(provider.getGraphClientId()) || !StringUtils.hasText(secretResolver.resolve(provider))
                 || !StringUtils.hasText(provider.getGraphTenantId())) {
             log.debug("Graph API not configured; skipping MFA enrichment");
             return;
@@ -78,6 +88,7 @@ public class MsGraphService implements IdpGraphService {
         if (provider == null || !StringUtils.hasText(userOid)) {
             return Optional.empty();
         }
+        if (!StringUtils.hasText(provider.getGraphClientId()) || !StringUtils.hasText(secretResolver.resolve(provider))
                 || !StringUtils.hasText(provider.getGraphTenantId())) {
             log.debug("Graph API not configured; skipping employee creation profile");
             return Optional.empty();
@@ -151,10 +162,12 @@ public class MsGraphService implements IdpGraphService {
      * @param accessToken the Graph API access token
      */
     private void fetchAndApplyAuthenticationMethods(User user, AuthProperties.Provider provider,
+                                                    String userOid, String accessToken) throws IOException {
         String methodsUrl = String.format(provider.getGraphMethodsUrl(), userOid);
         HttpHeaders headers = new HttpHeaders();
         headers.set(SecurityConstants.HEADER_AUTHORIZATION, SecurityConstants.BEARER_PREFIX + accessToken);
         headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> response = restTemplate.exchange(
                     methodsUrl,
                     HttpMethod.GET,
                     new HttpEntity<>(headers),
