@@ -11,10 +11,13 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.runners.MockitoJUnitRunner;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
 import static org.mockito.Matchers.eq;
@@ -38,6 +41,8 @@ public class IDPJwtValidatorTest {
 
         @Before
         public void setup() {
+                idpJwtValidator = new IDPJwtValidator(authProperties, oidcProviderSupplier);
+        }
 
 
 
@@ -156,22 +161,274 @@ public class IDPJwtValidatorTest {
                 }
         }
 
+        @Test
+        public void testSupports_Disabled() {
+                AuthProperties.Oidc oidc = new AuthProperties.Oidc();
+                oidc.setEnabled(false);
+                when(authProperties.getOidc()).thenReturn(oidc);
 
+                assertEquals(false, idpJwtValidator.supports("any"));
+        }
 
+        @Test
+        public void testValidate_ExpiredToken_ThrowsExpiredError() {
                 String issuer = "https://sts.windows.net/tenant-id/";
                 String tenantId = "pb.amritsar";
+                when(authProperties.getProviders()).thenReturn(Collections.singletonList(provider));
+                when(oidcProviderSupplier.getProviders()).thenReturn(Collections.singletonList(provider));
 
+
+                OAuth2Error error = new OAuth2Error("invalid_token", "Token expired", null);
+                JwtValidationException expired = new JwtValidationException("expired", Collections.singletonList(error));
+
+                String header = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+                String payload = "eyJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC90ZW5hbnQtaWQvIn0";
+                String realLookingToken = header + "." + payload + ".signature";
+
+                when(jwtDecoder.decode(realLookingToken)).thenThrow(expired);
+
+                try {
+                        idpJwtValidator.validate(realLookingToken, tenantId);
+                        org.junit.Assert.fail("Expected IdpJwtValidationException");
+                } catch (IdpJwtValidationException e) {
+                        assertEquals(SsoErrorCodes.JWT_EXPIRED, e.getErrorCode());
+                }
+        }
+
+        @Test
+        public void testValidate_AudienceValidationFails_ThrowsIdpJwtValidationException() {
+            String issuer = "https://sts.windows.net/tenant-id/";
+            String tenantId = "pb.amritsar";
+            when(authProperties.getProviders()).thenReturn(Collections.singletonList(provider));
+            when(oidcProviderSupplier.getProviders()).thenReturn(Collections.singletonList(provider));
+
+
+            OAuth2Error error = new OAuth2Error("invalid_token", "audience invalid", null);
+            JwtValidationException invalidAud = new JwtValidationException("invalid audience", Collections.singletonList(error));
+
+            String header = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+            String payload = "eyJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC90ZW5hbnQtaWQvIn0";
+            String realLookingToken = header + "." + payload + ".signature";
+
+            when(jwtDecoder.decode(realLookingToken)).thenThrow(invalidAud);
+
+            try {
+                    idpJwtValidator.validate(realLookingToken, tenantId);
+                    org.junit.Assert.fail("Expected IdpJwtValidationException");
+            } catch (IdpJwtValidationException e) {
+                    // Only type assertion; specific error code is not required here
+                    assertEquals(SsoErrorCodes.JWT_INVALID, e.getErrorCode());
+            }
+        }
+
+        @Test
+        public void testExtractRoles_UnmappedRole_FallsBackToDefaultRoleCodes() {
+                Map<String, String> roleMapping = new HashMap<>();
+                roleMapping.put("AZURE_ROLE", "DIGIT_ROLE");
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("tenantId", "pb.amritsar");
+                claims.put("roles", Collections.singletonList("UNMAPPED_ROLE"));
+
+                @SuppressWarnings("unchecked")
+                Set<String> roles = (Set<String>) ReflectionTestUtils.invokeMethod(idpJwtValidator, "extractRoles",
+                                provider, claims);
+
+                assertEquals(1, roles.size());
+                org.junit.Assert.assertTrue(roles.contains("DEFAULT_ROLE"));
+        }
+
+        @Test
+        public void testExtractRoles_NoRoleClaim_FallsBackToDefaultRoleCodes() {
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("tenantId", "pb.amritsar");
+
+                @SuppressWarnings("unchecked")
+                Set<String> roles = (Set<String>) ReflectionTestUtils.invokeMethod(idpJwtValidator, "extractRoles",
+                                provider, claims);
+
+                assertEquals(1, roles.size());
+                org.junit.Assert.assertTrue(roles.contains("DEFAULT_ROLE"));
+        }
+
+        @Test
+        public void testValidate_UserTypeFallback_UsesProviderDefault() {
+                String token = "header.payload.signature";
+                String issuer = "https://sts.windows.net/tenant-id/";
+
+                String tenantId = "pb.amritsar";
+                Map<String, String> roleMapping = new HashMap<>();
+                roleMapping.put("AZURE_ROLE_1", "DIGIT_ROLE_1");
 
                 when(authProperties.getProviders()).thenReturn(Collections.singletonList(provider));
                 when(oidcProviderSupplier.getProviders()).thenReturn(Collections.singletonList(provider));
 
 
                 Map<String, Object> claims = new HashMap<>();
+                claims.put("iss", issuer);
+                claims.put("sub", "user-guid");
+                claims.put("roles", Collections.singletonList("AZURE_ROLE_1"));
                 claims.put("tenantId", tenantId);
 
+                Jwt jwt = new Jwt(token, Instant.now(), Instant.now().plusSeconds(3600),
+                                Collections.singletonMap("alg", "RS256"), claims);
+
+                String header = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"; // {"alg":"HS256","typ":"JWT"}
+                String payload = "eyJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC90ZW5hbnQtaWQvIn0"; // {"iss":"https://sts.windows.net/tenant-id/"}
+                String realLookingToken = header + "." + payload + ".signature";
+
+                when(jwtDecoder.decode(realLookingToken)).thenReturn(jwt);
+
+                OidcValidatedJwt result = idpJwtValidator.validate(realLookingToken, tenantId);
+
+                assertNotNull(result);
+                assertEquals("EMPLOYEE", result.getUserType());
+        }
+
+        @Test
+        public void testExtractRoles_RoleClaimNotList_FallsBackToDefaultRoleCodes() {
+                Map<String, String> roleMapping = new HashMap<>();
+                roleMapping.put("AZURE_ROLE", "DIGIT_ROLE");
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("tenantId", "pb.amritsar");
+                claims.put("roles", "not-a-list");
+
+                @SuppressWarnings("unchecked")
+                Set<String> roles = (Set<String>) ReflectionTestUtils.invokeMethod(idpJwtValidator, "extractRoles",
+                                provider, claims);
+
+                assertEquals(1, roles.size());
+                assertTrue(roles.contains("DEFAULT_ROLE"));
+        }
+
+        @Test
+        public void testValidate_JwksUriMissing_ThrowsOidcProviderConfigExceptionWithCorrectErrorCode() {
+                String issuer = "https://sts.windows.net/tenant-id/";
+                String tenantId = "pb.amritsar";
+                when(authProperties.getProviders()).thenReturn(Collections.singletonList(provider));
+                when(oidcProviderSupplier.getProviders()).thenReturn(Collections.singletonList(provider));
+
+                String header = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+                String payload = "eyJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC90ZW5hbnQtaWQvIn0";
+                String realLookingToken = header + "." + payload + ".signature";
+
+                try {
+                        idpJwtValidator.validate(realLookingToken, tenantId);
+                        org.junit.Assert.fail("Expected OidcProviderConfigException");
+                } catch (OidcProviderConfigException e) {
+                        assertEquals(SsoErrorCodes.OIDC_JWKS_MISSING, e.getErrorCode());
+                }
+        }
+
+        @Test
+        public void testValidate_MultipleProvidersSameIssuer_DisambiguatedByAudience_Success() throws Exception {
+                String issuer = "https://sts.windows.net/tenant-id/";
+                String tenantId = "pb.amritsar";
+
+
+
+                List<AuthProperties.Provider> providers = Arrays.asList(provider1, provider2);
+                when(authProperties.getProviders()).thenReturn(providers);
+                when(oidcProviderSupplier.getProviders()).thenReturn(providers);
+
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("iss", issuer);
+                claims.put("sub", "user-guid");
+                claims.put("roles", Collections.singletonList("ROLE"));
+                claims.put("tenantId", tenantId);
+                claims.put("userType", "EMPLOYEE");
+
+                Jwt jwt = new Jwt("token", Instant.now(), Instant.now().plusSeconds(3600),
+                                Collections.singletonMap("alg", "RS256"), claims);
+
+                String payloadJson = "{\"iss\":\"https://sts.windows.net/tenant-id/\",\"aud\":[\"aud1\"]}";
+                String payloadB64 = Base64.getUrlEncoder().withoutPadding()
+                                .encodeToString(payloadJson.getBytes(StandardCharsets.UTF_8));
+                String tokenWithAud = header + "." + payloadB64 + ".sig";
+
+                when(jwtDecoder.decode(tokenWithAud)).thenReturn(jwt);
+
+                OidcValidatedJwt result = idpJwtValidator.validate(tokenWithAud, tenantId);
+
+                assertNotNull(result);
+                assertEquals("azure1", result.getProviderId());
+        }
+
+        @Test
+        public void testValidate_MultipleProvidersSameIssuer_NoAudienceInToken_ThrowsProviderAmbiguous() throws Exception {
+                String issuer = "https://sts.windows.net/tenant-id/";
+                String tenantId = "pb.amritsar";
+
+
+
+                List<AuthProperties.Provider> providers = Arrays.asList(provider1, provider2);
+                when(authProperties.getProviders()).thenReturn(providers);
+                when(oidcProviderSupplier.getProviders()).thenReturn(providers);
+
+                String header = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+                String payload = "eyJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC90ZW5hbnQtaWQvIn0";
+                String tokenNoAud = header + "." + payload + ".signature";
+
+                try {
+                        idpJwtValidator.validate(tokenNoAud, tenantId);
+                        org.junit.Assert.fail("Expected OidcProviderConfigException");
+                } catch (OidcProviderConfigException e) {
+                        assertEquals(SsoErrorCodes.OIDC_PROVIDER_AMBIGUOUS, e.getErrorCode());
+                }
+        }
+
+        @Test
+        public void testValidate_IssuerWithTrailingSlash_MatchesProviderWithoutSlash() {
+                String issuerWithSlash = "https://sts.windows.net/tenant-id/";
+                String issuerNoSlash = "https://sts.windows.net/tenant-id";
+                String tenantId = "pb.amritsar";
+
+                Map<String, String> roleMapping = new HashMap<>();
+                roleMapping.put("AZURE_ROLE_1", "DIGIT_ROLE_1");
+
+                when(authProperties.getProviders()).thenReturn(Collections.singletonList(provider));
+                when(oidcProviderSupplier.getProviders()).thenReturn(Collections.singletonList(provider));
+
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("iss", issuerWithSlash);
+                claims.put("sub", "user-guid");
+                claims.put("roles", Collections.singletonList("AZURE_ROLE_1"));
+                claims.put("tenantId", tenantId);
+                claims.put("userType", "EMPLOYEE");
+
+                Jwt jwt = new Jwt("token", Instant.now(), Instant.now().plusSeconds(3600),
+                                Collections.singletonMap("alg", "RS256"), claims);
+
+                String header = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+                String payload = "eyJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC90ZW5hbnQtaWQvIn0";
+                String realLookingToken = header + "." + payload + ".signature";
+
+                when(jwtDecoder.decode(realLookingToken)).thenReturn(jwt);
+
+                OidcValidatedJwt result = idpJwtValidator.validate(realLookingToken, tenantId);
+
+                assertNotNull(result);
+                assertEquals("azure", result.getProviderId());
+                assertEquals(tenantId, result.getTenantId());
+        }
+
+        @Test
+        public void testExtractRoles_MultipleDefaultRoleCodes_CommaDelimited() {
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("tenantId", "pb.amritsar");
+
+                @SuppressWarnings("unchecked")
                 Set<String> roles = (Set<String>) ReflectionTestUtils.invokeMethod(idpJwtValidator, "extractRoles",
                                 provider, claims);
 
                 assertEquals(2, roles.size());
+                assertTrue(roles.contains("ROLE_A"));
+                assertTrue(roles.contains("ROLE_B"));
+        }
         }
 }

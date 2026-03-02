@@ -28,26 +28,10 @@ public class IDPJwtValidator implements JwtValidator {
     /**
      */
 
+    public IDPJwtValidator(AuthProperties authProperties, OidcProviderSupplier oidcProviderSupplier) {
         this.authProperties = authProperties;
-    }
-
-    @Override
-    public boolean supports(String issuer) {
-    }
-
-    @Override
-        String issuer = extractIssuerUnverified(token);
-        JwtDecoder decoder = getDecoder(provider);
-        try {
-            jwt = decoder.decode(token);
-        } catch (Exception e) {
         this.oidcProviderSupplier = oidcProviderSupplier;
         }
-        try {
-            expirationTime = Date.from(jwt.getExpiresAt());
-            issueTime = Date.from(jwt.getIssuedAt());
-            roles = extractRoles(provider, claims);
-        } catch (Exception e) {
         }
     }
 
@@ -155,6 +139,7 @@ public class IDPJwtValidator implements JwtValidator {
      */
     private Set<String> extractRoles(AuthProperties.Provider provider, Map<String, Object> claims) {
         String roleClaimKey = provider.getRoleClaimKey();
+        Map<String, String> rolesMapping = getProviderRoleMapping(provider);
         Set<String> defaultRoles = getDefaultRoles(provider);
 
         if (claims == null || roleClaimKey == null || claims.get(roleClaimKey) == null) {

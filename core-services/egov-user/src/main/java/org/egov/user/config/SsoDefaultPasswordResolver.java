@@ -20,12 +20,14 @@ public class SsoDefaultPasswordResolver {
     private static final String UPPERCASE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     private static final String LOWERCASE = "abcdefghijklmnopqrstuvwxyz";
     private static final String DIGITS = "0123456789";
+    private static final String SPECIAL = "@#$%";
     private static final int LENGTH = 15;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
     /**
      * Generates a cryptographically secure random password for a new SSO user.
+     * 15 chars with at least one from [A-Z], [a-z], [0-9], and [@#$%], then shuffled.
      *
      * @return a new random password (never null)
      */

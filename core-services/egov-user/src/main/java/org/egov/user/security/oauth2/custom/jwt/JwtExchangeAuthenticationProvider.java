@@ -13,6 +13,7 @@ import org.egov.user.domain.exception.sso.SsoUserMappingException;
 import org.egov.user.domain.model.Role;
 import org.egov.user.domain.model.SecureUser;
 import org.egov.user.domain.model.User;
+import org.egov.user.domain.model.UserIdpDetails;
 import org.egov.user.domain.model.enums.UserType;
 import org.egov.user.domain.service.UserService;
 import org.egov.user.domain.service.utils.EncryptionDecryptionUtil;
@@ -57,6 +58,8 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
             OidcProviderSupplier oidcProviderSupplier,
             List<IdpGraphService> graphServices,
             SsoDefaultPasswordResolver ssoDefaultPasswordResolver,
+            NoOpGraphService noOpGraphService,
+            EncryptionDecryptionUtil encryptionDecryptionUtil) {
         this.jwtValidationService = jwtValidationService;
         this.userService = userService;
         this.centraInstanceUtil = centraInstanceUtil;
@@ -193,11 +196,55 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
             }
         }
         throw OidcProviderConfigException.issuerMismatch(tokenIssuer, provider.getId());
+    }
+
+    /**
+     * Resolves the DIGIT designation code for a new SSO user using (in order of precedence):
+     * <ol>
+     *   <li>JWT claim configured via designationClaimKey on provider</li>
+     *   <li>Designation from EmployeeCreationProfile (Graph jobTitle/custom designation)</li>
+     *   <li>Provider's designationMapping (IDP designation → DIGIT designation code)</li>
+     *   <li>Provider's defaultDesignationCode</li>
+     *   <li>Global DEFAULT_DESIGNATION_ID constant</li>
+     * </ol>
+     */
+    private String resolveDesignation(AuthProperties.Provider provider, OidcValidatedJwt jwt,
+                                      Optional<EmployeeCreationProfile> profileOpt) {
+        String idpDesignationFromClaim = null;
+        if (provider != null && StringUtils.hasText(provider.getDesignationClaimKey())
+                && jwt != null && jwt.getClaims() != null) {
+            Object claimValue = jwt.getClaims().get(provider.getDesignationClaimKey());
+            if (claimValue != null) {
+                String value = claimValue.toString().trim();
+                if (!value.isEmpty()) {
+                    idpDesignationFromClaim = value;
                 }
             }
         }
 
+        String idpDesignation = StringUtils.hasText(idpDesignationFromClaim)
+                ? idpDesignationFromClaim
+                : profileOpt.map(EmployeeCreationProfile::getDesignation)
+                .filter(StringUtils::hasText)
+                .orElse(null);
 
+        String mappedDesignation = null;
+        if (provider != null && provider.getDesignationMapping() != null && idpDesignation != null) {
+            mappedDesignation = provider.getDesignationMapping().get(idpDesignation);
+        }
+
+        String resolved = StringUtils.hasText(mappedDesignation)
+                ? mappedDesignation
+                : StringUtils.hasText(idpDesignation)
+                ? idpDesignation
+                : (provider != null && StringUtils.hasText(provider.getDefaultDesignationCode())
+                ? provider.getDefaultDesignationCode()
+                : null);
+
+        if (!StringUtils.hasText(resolved)) {
+            resolved = OidcConfigConstants.DEFAULT_DESIGNATION_ID;
+        }
+        return resolved;
     }
 
     /**
@@ -225,8 +272,11 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .emailId(user.getEmailId())
                 .mobileNumber(user.getMobileNumber())
                 .mobileValidationMandatory(false)
+                .type(UserType.fromValue(user.getType()))
                 .roles(domainRoles)
                 .loggedInUserId(user.getId())
+                .createdBy(user.getId())
+                .lastModifiedBy(user.getId())
                 .build();
     }
 
@@ -365,15 +415,69 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
     /**
      * Creates a User object for SSO update from existing user and JWT claims.
+     * Sets only identity and IdP linkage fields; session/MFA are persisted via eg_user_idp_details.
      *
      * @param user the existing user object
      * @param jwt the validated JWT with updated claims
+     * @return User object ready for update (eg_user only)
      */
     private User createUserForSsoUpdate(User user, OidcValidatedJwt jwt) {
+        return user.toBuilder()
+                .authProvider(jwt.getProviderId())
+                .idpSubject(jwt.getSubject())
+                .idpIssuer(jwt.getIssuer())
+                .roles(toDomainRoles(jwt.getRoles(), user.getTenantId()))
+                .createdBy(user.getCreatedBy())
+                .lastModifiedBy(user.getId())
+                .password(null)
+                .mobileNumber(null)
+                .username(null)
+                .build();
     }
 
+    /**
+     * Builds IDP details for upsert into eg_user_idp_details (session and MFA only).
+     * Requires JWT to contain jti or uti claim; throws otherwise.
+     */
+    private UserIdpDetails buildIdpDetails(User user, OidcValidatedJwt jwt) {
+        String tokenId = jwt.getTokenId();
+        if (tokenId == null || tokenId.isEmpty()) {
+        }
+        return UserIdpDetails.builder()
+                .id(user.getId())
+                .tenantId(user.getTenantId())
+                .uuid(user.getUuid())
+                .idpTokenExp(jwt.getExpirationTime())
+                .lastSsoLoginAt(jwt.getIssuanceTime())
+                .tokenId(tokenId)
+                .mfaEnabled(user.getMfaEnabled())
+                .mfaDeviceName(user.getMfaDeviceName())
+                .mfaPhoneLast4(user.getMfaPhoneLast4())
+                .mfaRegisteredOn(user.getMfaRegisteredOn())
+                .mfaDetails(user.getMfaDetails())
+                .createdBy(user.getCreatedBy())
+                .lastModifiedBy(user.getLastModifiedBy())
+                .build();
     }
 
+    /**
+     * Returns true if the two role sets differ by role identity (code + tenantId).
+     * Both null or both empty is treated as unchanged.
+     */
+    private boolean rolesChanged(Set<Role> previous, Set<Role> current) {
+        if (CollectionUtils.isEmpty(previous) && CollectionUtils.isEmpty(current)) {
+            return false;
+        }
+        if (CollectionUtils.isEmpty(previous) || CollectionUtils.isEmpty(current)) {
+            return true;
+        }
+        Set<String> previousKeys = previous.stream()
+                .map(r -> (r.getCode() != null ? r.getCode() : "") + "|" + (r.getTenantId() != null ? r.getTenantId() : ""))
+                .collect(Collectors.toSet());
+        Set<String> currentKeys = current.stream()
+                .map(r -> (r.getCode() != null ? r.getCode() : "") + "|" + (r.getTenantId() != null ? r.getTenantId() : ""))
+                .collect(Collectors.toSet());
+        return !previousKeys.equals(currentKeys);
     }
 
     /**

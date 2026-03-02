@@ -23,6 +23,7 @@ public final class OidcConfigConstants {
     public static final String KEY_DEFAULT_ROLE_CODES = "defaultRoleCodes";
     public static final String KEY_ROLE_CLAIM_KEY = "roleClaimKey";
     public static final String KEY_ROLE_MAPPING = "roleMapping";
+    public static final String KEY_ROLE_MAPPINGS = "roleMappings";
     public static final String KEY_DEFAULT_DOB = "defaultDob";
     public static final String KEY_DEFAULT_EMPLOYEE_STATUS = "defaultEmployeeStatus";
     public static final String KEY_ROLE_PREFIX = "rolePrefix";
@@ -33,6 +34,11 @@ public final class OidcConfigConstants {
     public static final String KEY_GRAPH_TOKEN_URL = "graphTokenUrl";
     public static final String KEY_GRAPH_SCOPE = "graphScope";
     public static final String KEY_GRAPH_SERVICE_TYPE = "graphServiceType";
+    public static final String KEY_DESIGNATION_MAPPINGS = "designationMappings";
+    public static final String KEY_DESIGNATION_MAPPING = "designationMapping";
+    public static final String KEY_DESIGNATION_CLAIM_KEY = "designationClaimKey";
+    public static final String KEY_DEFAULT_DESIGNATION_CODE = "defaultDesignationCode";
+    public static final String KEY_DEFAULT_BOUNDARY_HIERARCHY_TYPE = "defaultBoundaryHierarchyType";
 
     /** Default values used in code. */
     public static final String DEFAULT_ROLE_CLAIM_KEY = "roles";

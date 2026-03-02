@@ -7,6 +7,7 @@ import org.egov.mdms.model.MasterDetail;
 import org.egov.mdms.model.MdmsCriteria;
 import org.egov.mdms.model.MdmsCriteriaReq;
 import org.egov.mdms.model.ModuleDetail;
+import org.egov.user.security.oauth2.custom.jwt.JwtConstants;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -38,6 +39,7 @@ public class MdmsOidcProviderSupplier implements OidcProviderSupplier {
     /** Comma-separated tenant IDs for central instance; single tenant otherwise. */
     private final List<String> tenantIds;
 
+    private final long cacheTtlMs;
 
     public MdmsOidcProviderSupplier(
             RestTemplate restTemplate,
@@ -45,12 +47,17 @@ public class MdmsOidcProviderSupplier implements OidcProviderSupplier {
             @Value("${egov.mdms.search.endpoint}") String mdmsEndpoint,
             @Value("${mdms.oidcproviders.moduleName}") String moduleName,
             @Value("${mdms.oidcproviders.masterName}") String masterName,
+            @Value("${mdms.oidcproviders.tenantId}") String tenantIdConfig,
+            @Value("${mdms.oidcproviders.cache-ttl-ms:300000}") long cacheTtlMs) {
         this.restTemplate = restTemplate;
         this.mdmsHost = mdmsHost;
         this.mdmsEndpoint = mdmsEndpoint;
         this.moduleName = moduleName;
         this.masterName = masterName;
         this.tenantIds = parseTenantIds(tenantIdConfig);
+        this.cacheTtlMs = cacheTtlMs;
+        log.info("MDMS OIDC providers initialized with cache TTL: {} ms ({} minutes)", 
+                cacheTtlMs, cacheTtlMs / 60000.0);
     }
 
     private static List<String> parseTenantIds(String tenantIdConfig) {
@@ -172,7 +179,79 @@ public class MdmsOidcProviderSupplier implements OidcProviderSupplier {
         }
         }
         }
+        if (n.has(OidcConfigConstants.KEY_ROLE_MAPPINGS) && n.get(OidcConfigConstants.KEY_ROLE_MAPPINGS).isArray()) {
+            Map<String, String> roleMapping = new HashMap<>();
+            JsonNode mappingsArray = n.get(OidcConfigConstants.KEY_ROLE_MAPPINGS);
+            for (JsonNode mappingNode : mappingsArray) {
+                if (mappingNode == null || !mappingNode.has(JwtConstants.KEY_SSO_ROLE)) {
+                    continue;
+                }
+                String ssoRole = textOrNull(mappingNode.get(JwtConstants.KEY_SSO_ROLE));
+                if (ssoRole == null || ssoRole.trim().isEmpty()) {
+                    continue;
+                }
+                JsonNode digitRolesNode;
+                if (mappingNode.has(JwtConstants.KEY_DIGIT_ROLES)) {
+                    digitRolesNode = mappingNode.get(JwtConstants.KEY_DIGIT_ROLES);
+                } else if (mappingNode.has(JwtConstants.KEY_DIGIT_ROLE)) {
+                    digitRolesNode = mappingNode.get(JwtConstants.KEY_DIGIT_ROLE);
+                } else {
+                    continue;
+                }
+
+                String digitRolesValue;
+                if (digitRolesNode.isArray()) {
+                    List<String> digitRoles = new ArrayList<>();
+                    digitRolesNode.forEach(drNode -> {
+                        String value = textOrNull(drNode);
+                        if (value != null && !value.trim().isEmpty()) {
+                            digitRoles.add(value.trim());
+                        }
+                    });
+                    if (digitRoles.isEmpty()) {
+                        continue;
+                    }
+                    digitRolesValue = String.join(",", digitRoles);
+                } else {
+                    digitRolesValue = textOrNull(digitRolesNode);
+                    if (digitRolesValue == null || digitRolesValue.trim().isEmpty()) {
+                        continue;
+                    }
+                }
+
+                roleMapping.merge(ssoRole, digitRolesValue,
+                        (existing, additional) -> existing + "," + additional);
+            }
+            if (!roleMapping.isEmpty()) {
+            }
+        } else if (n.has(OidcConfigConstants.KEY_ROLE_MAPPING)) {
+            // Backward compatibility for legacy string-based roleMapping configuration
             JsonNode rm = n.get(OidcConfigConstants.KEY_ROLE_MAPPING);
+        }
+        if (n.has(OidcConfigConstants.KEY_DESIGNATION_MAPPINGS) && n.get(OidcConfigConstants.KEY_DESIGNATION_MAPPINGS).isArray()) {
+            Map<String, String> designationMapping = new HashMap<>();
+            JsonNode mappingsArray = n.get(OidcConfigConstants.KEY_DESIGNATION_MAPPINGS);
+            for (JsonNode mappingNode : mappingsArray) {
+                if (mappingNode == null || !mappingNode.has(JwtConstants.KEY_IDP_DESIGNATION)) {
+                    continue;
+                }
+                String idpDesignation = textOrNull(mappingNode.get(JwtConstants.KEY_IDP_DESIGNATION));
+                if (idpDesignation == null || idpDesignation.trim().isEmpty()) {
+                    continue;
+                }
+                if (!mappingNode.has(JwtConstants.KEY_DIGIT_DESIGNATION_CODE)) {
+                    continue;
+                }
+                String digitDesignationCode = textOrNull(mappingNode.get(JwtConstants.KEY_DIGIT_DESIGNATION_CODE));
+                if (digitDesignationCode == null || digitDesignationCode.trim().isEmpty()) {
+                    continue;
+                }
+                designationMapping.put(idpDesignation, digitDesignationCode);
+            }
+            if (!designationMapping.isEmpty()) {
+            }
+        } else if (n.has(OidcConfigConstants.KEY_DESIGNATION_MAPPING)) {
+            JsonNode dm = n.get(OidcConfigConstants.KEY_DESIGNATION_MAPPING);
         }
     }
 }
