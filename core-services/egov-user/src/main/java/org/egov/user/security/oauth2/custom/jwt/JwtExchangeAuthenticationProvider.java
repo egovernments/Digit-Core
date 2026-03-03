@@ -71,6 +71,32 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         this.encryptionDecryptionUtil = encryptionDecryptionUtil;
     }
 
+    private static final class JwtExchangeInput {
+        final String token;
+        final String tenantId;
+
+            this.token = token;
+            this.tenantId = tenantId;
+        }
+    }
+
+    private static final class ProviderAndMfa {
+        final AuthProperties.Provider provider;
+
+            this.provider = provider;
+            this.mfaDetails = mfaDetails;
+        }
+    }
+
+    /** Holds user and request info after find-or-create. */
+    private static final class UserAndRequestInfo {
+        final User user;
+        final RequestInfo requestInfo;
+
+        UserAndRequestInfo(User user, RequestInfo requestInfo) {
+            this.user = user;
+            this.requestInfo = requestInfo;
+        }
     }
 
     /**
@@ -101,12 +127,19 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
      */
     @Override
     public Authentication authenticate(Authentication authentication) {
+        JwtExchangeInput input = extractJwtExchangeInput(authentication);
+
+        OidcValidatedJwt jwt = jwtValidationService.validate(input.token, input.tenantId);
+
+        validateRequiredParams(jwt, input.tenantId);
 
 
 
+        UserAndRequestInfo userAndRequestInfo = findOrCreateUser(jwt, providerAndMfa.provider,
+                providerAndMfa.mfaDetails, input.tenantId);
+        User user = ensureAccountEligible(userAndRequestInfo.user, userAndRequestInfo.requestInfo);
 
-
-
+        return buildSuccessAuthentication(user, providerAndMfa.provider);
     }
 
     /**
@@ -118,31 +151,150 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .filter(s -> s.supports(provider))
                 .findFirst()
                 .orElse(noOpGraphService);
+    }
+
+    /**
+     */
+    private JwtExchangeInput extractJwtExchangeInput(Authentication authentication) {
         String token = (String) authentication.getCredentials();
+        String tenantId = null;
         if (authentication instanceof JwtExchangeAuthenticationToken) {
+            JwtExchangeAuthenticationToken jwtToken = (JwtExchangeAuthenticationToken) authentication;
+            tenantId = jwtToken.getTenantId();
+        }
         }
 
+    }
 
+    /**
+     * Validates tenant ID and user type from JWT; sets tenant MDC when in central instance.
+     *
+     * @throws SsoMissingParamException if tenantId or userType is missing/invalid
+     */
+    private void validateRequiredParams(OidcValidatedJwt jwt, String tenantId) {
         if (centraInstanceUtil.getIsEnvironmentCentralInstance()) {
             MDC.put(UserServiceConstants.TENANTID_MDC_STRING, tenantId);
         }
-
+        if (isEmpty(tenantId)) {
+            throw SsoMissingParamException.tenantIdMissing();
         }
+        String userType = jwt.getUserType();
+        if (isEmpty(userType) || isNull(UserType.fromValue(userType))) {
+            throw SsoMissingParamException.userTypeMissing();
+        }
+    }
+
+    /**
+     */
+        }
+        AuthProperties.Provider provider = getProviderById(jwt.getProviderId(), tenantId);
+        assertIssuerMatchesProvider(jwt, provider);
+        return new ProviderAndMfa(provider, mfaDetails);
+    }
+
+    /**
+     * Looks up user by issuer + subject + tenant; if not found, creates HRMS user and staff mapping,
+     * then persists user and IDP details. Returns the user and request info for downstream use.
+     */
+    private UserAndRequestInfo findOrCreateUser(OidcValidatedJwt jwt, AuthProperties.Provider provider,
+        try {
+            return findExistingUserAndUpdate(jwt, provider, mfaDetails, tenantId);
+        } catch (UserNotFoundException e) {
+            log.info("User not found for oid: {}, creating new user", jwt.getOid(), e);
+            return createNewUser(jwt, provider, mfaDetails, tenantId);
+        }
+    }
+
+    private UserAndRequestInfo findExistingUserAndUpdate(OidcValidatedJwt jwt, AuthProperties.Provider provider,
+        User user = userService.getUniqueUser(jwt.getIssuer(), jwt.getExternalUserId(), tenantId,
+                UserType.fromValue(jwt.getUserType()));
+        RequestInfo requestInfo = getRequestInfo(user);
+
+        User userForUpdate = createUserForSsoUpdate(user, jwt);
+        applyMfaDetailsToUser(userForUpdate, mfaDetails);
+        resolveGraphService(provider).enrichUserWithMfaDetails(userForUpdate, provider, jwt.getOid());
+        requestInfo.getUserInfo().setId(userForUpdate.getId());
+
+        User originalUser = user;
+        if (rolesChanged(user.getRoles(), userForUpdate.getRoles())) {
+        } else {
+            User decrypted = encryptionDecryptionUtil.decryptObject(user, "UserSelf", User.class, requestInfo);
+            user = decrypted != null ? decrypted : originalUser;
         }
 
+        return new UserAndRequestInfo(user, requestInfo);
+    }
+
+    private UserAndRequestInfo createNewUser(OidcValidatedJwt jwt, AuthProperties.Provider provider,
+        RequestInfo requestInfo = getRequestInfo(jwt.getRoles(), jwt.getUserType(), jwt.getOid());
+
+        String password = ssoDefaultPasswordResolver.generatePassword();
+        org.egov.user.domain.model.hrms.User userToCreate = convertJwtToUser(jwt, provider);
+        userToCreate.setPassword(password);
+
+        Optional<EmployeeCreationProfile> profileOpt = resolveGraphService(provider)
+                .getEmployeeCreationProfile(provider, jwt.getOid());
+        String employeeType = profileOpt.map(EmployeeCreationProfile::getEmployeeType).filter(StringUtils::hasText)
+                .orElse(OidcConfigConstants.DEFAULT_EMPLOYEE_TYPE);
+        String designation = resolveDesignation(provider, jwt, profileOpt);
+        String department = profileOpt.map(EmployeeCreationProfile::getDepartment).filter(StringUtils::hasText)
+
+
+
+        User createdUser = convertHrmsUserToUser(hrmsUser);
+        createdUser.setPassword(password);
+        createdUser.setTenantId(tenantId);
+        createdUser.setIdpIssuer(jwt.getIssuer());
+        createdUser.setIdpSubject(jwt.getSubject());
+        createdUser.setAuthProvider(jwt.getProviderId());
+        createdUser.setTokenId(jwt.getTokenId());
+        createdUser.setIdpTokenExp(jwt.getExpirationTime());
+        createdUser.setLastSsoLoginAt(jwt.getIssuanceTime());
+        createdUser.setActive(Boolean.TRUE);
+        createdUser.setCreatedBy(requestInfo.getUserInfo().getId());
+        createdUser.setLastModifiedBy(createdUser.getId());
+        applyMfaDetailsToUser(createdUser, mfaDetails);
+        resolveGraphService(provider).enrichUserWithMfaDetails(createdUser, provider, jwt.getOid());
+
+        requestInfo.getUserInfo().setId(createdUser.getId());
+        requestInfo.getUserInfo().setUuid(createdUser.getUuid());
 
         try {
+            UserIdpDetails idpDetails = buildIdpDetails(createdUser, jwt);
+            return new UserAndRequestInfo(user, requestInfo);
+        } catch (DuplicateUserNameException dupE) {
+            log.error("Fatal: duplicate user conflict for oid: {}", jwt.getOid(), dupE);
+            throw SsoUserMappingException.duplicateUser(dupE);
         }
+    }
 
+    /**
+     * Ensures user is active and not permanently locked; unlocks if within cooldown.
+     *
+     * @return the user (possibly updated after unlock)
+     * @throws SsoUserMappingException if inactive or permanently locked
+     */
+    private User ensureAccountEligible(User user, RequestInfo requestInfo) {
         if (user.getActive() == null || !user.getActive()) {
+            throw SsoUserMappingException.userInactive();
         }
         if (user.getAccountLocked() != null && user.getAccountLocked()) {
             if (userService.isAccountUnlockAble(user)) {
                 user = unlockAccount(user, requestInfo);
+            } else {
+                throw SsoUserMappingException.accountLocked();
+            }
         }
+        return user;
+    }
 
+    /**
+     * Builds the successful authentication result: authorities, SecureUser, reset failed attempts.
+     */
+    private Authentication buildSuccessAuthentication(User user, AuthProperties.Provider provider) {
         List<GrantedAuthority> grantedAuths = new ArrayList<>();
         grantedAuths.add(new SimpleGrantedAuthority(provider.getRolePrefix() + user.getType()));
+        SecureUser secureUser = new SecureUser(getUser(user));
         userService.resetFailedLoginAttempts(user);
         return new UsernamePasswordAuthenticationToken(secureUser, user.getPassword(), grantedAuths);
     }
