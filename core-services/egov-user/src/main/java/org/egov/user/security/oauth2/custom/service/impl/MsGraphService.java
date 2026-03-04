@@ -10,6 +10,7 @@ import org.egov.user.domain.exception.sso.MfaEnrichmentException;
 import org.egov.user.domain.model.User;
 import org.egov.user.security.SecurityConstants;
 import org.egov.user.security.oauth2.custom.service.EmployeeCreationProfile;
+import org.egov.user.security.oauth2.custom.service.GraphAccessTokenProvider;
 import org.egov.user.security.oauth2.custom.service.IdpGraphService;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -36,11 +37,15 @@ public class MsGraphService implements IdpGraphService {
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
+    private final GraphAccessTokenProvider graphAccessTokenProvider;
     private final GraphClientSecretResolver secretResolver;
 
     public MsGraphService(RestTemplate restTemplate, ObjectMapper objectMapper,
+                          GraphAccessTokenProvider graphAccessTokenProvider,
+                          GraphClientSecretResolver secretResolver) {
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
+        this.graphAccessTokenProvider = graphAccessTokenProvider;
         this.secretResolver = secretResolver;
     }
 
@@ -72,6 +77,7 @@ public class MsGraphService implements IdpGraphService {
             return;
         }
         try {
+            String accessToken = graphAccessTokenProvider.getAccessToken(provider);
             if (accessToken == null) {
                 throw MfaEnrichmentException.tokenAcquisitionFailed(null);
             }
@@ -98,6 +104,7 @@ public class MsGraphService implements IdpGraphService {
             return Optional.empty();
         }
         try {
+            String accessToken = graphAccessTokenProvider.getAccessToken(provider);
             if (accessToken == null) {
                 log.debug("Graph token acquisition failed; skipping employee creation profile");
                 return Optional.empty();

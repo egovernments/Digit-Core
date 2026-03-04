@@ -5,6 +5,7 @@ import org.egov.user.config.AuthProperties;
 import org.egov.user.config.GraphClientSecretResolver;
 import org.egov.user.config.OidcConfigConstants;
 import org.egov.user.security.oauth2.custom.service.EmployeeCreationProfile;
+import org.egov.user.security.oauth2.custom.service.GraphAccessTokenProvider;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -35,6 +36,7 @@ public class MsGraphServiceTest {
     private RestTemplate restTemplate;
 
     @Mock
+    private GraphAccessTokenProvider graphAccessTokenProvider;
 
     @Mock
     private GraphClientSecretResolver secretResolver;
@@ -47,6 +49,8 @@ public class MsGraphServiceTest {
     @Before
     public void setup() {
         when(secretResolver.resolve(any(AuthProperties.Provider.class))).thenReturn("secret");
+        when(graphAccessTokenProvider.getAccessToken(any(AuthProperties.Provider.class))).thenReturn("mock-token");
+        msGraphService = new MsGraphService(restTemplate, new ObjectMapper(), graphAccessTokenProvider, secretResolver);
     }
 
     @Test
@@ -78,6 +82,7 @@ public class MsGraphServiceTest {
         when(provider.getGraphTenantId()).thenReturn("tenant");
         when(provider.getGraphUsersUrl()).thenReturn("https://graph.microsoft.com/v1.0/users/%s");
         when(secretResolver.resolve(provider)).thenReturn("secret");
+        when(graphAccessTokenProvider.getAccessToken(provider)).thenReturn(null);
 
         Optional<org.egov.user.security.oauth2.custom.service.EmployeeCreationProfile> result =
                 msGraphService.getEmployeeCreationProfile(provider, USER_OID);
@@ -91,6 +96,7 @@ public class MsGraphServiceTest {
         when(provider.getGraphTenantId()).thenReturn("tenant");
         when(provider.getGraphUsersUrl()).thenReturn("https://graph.microsoft.com/v1.0/users/%s");
         when(secretResolver.resolve(provider)).thenReturn("secret");
+        when(graphAccessTokenProvider.getAccessToken(provider)).thenReturn("mock-token");
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
                 .thenReturn(ResponseEntity.ok(USER_RESPONSE));
 
@@ -114,6 +120,7 @@ public class MsGraphServiceTest {
         when(provider.getGraphTenantId()).thenReturn("tenant");
         when(provider.getGraphUsersUrl()).thenReturn("https://graph.microsoft.com/v1.0/users/%s");
         when(secretResolver.resolve(provider)).thenReturn("secret");
+        when(graphAccessTokenProvider.getAccessToken(provider)).thenReturn("mock-token");
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
                 .thenReturn(ResponseEntity.ok().body(null));
 

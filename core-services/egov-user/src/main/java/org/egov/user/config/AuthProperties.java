@@ -41,6 +41,15 @@ public class AuthProperties {
          * IdP-specific graph/MFA enrichment service type: "azure" (Microsoft Graph), "none", or custom.
          * Property: auth.providers[i].graph-service-type
          */
+        /**
+         * Azure AD resource ID (UUID) of the app whose app role assignments are checked for IdP user validation.
+         * Property: auth.providers[i].graph-app-resource-id
+         */
+        /**
+         * IdP-specific validator for username/password login: when user has non-LOCAL authProvider,
+         * this validator checks if the user still has access at the IdP. "none" = skip validation.
+         * Property: auth.providers[i].idp-user-validator-type
+         */
 
 
         }
