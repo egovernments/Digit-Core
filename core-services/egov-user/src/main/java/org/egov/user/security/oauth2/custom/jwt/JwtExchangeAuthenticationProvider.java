@@ -239,6 +239,17 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         String designation = resolveDesignation(provider, jwt, profileOpt);
         String department = profileOpt.map(EmployeeCreationProfile::getDepartment).filter(StringUtils::hasText)
 
+        org.egov.user.domain.model.hrms.User hrmsUser;
+        try {
+                    userToCreate, employeeType, designation, department,
+                    provider.getDefaultEmployeeStatus(), tenantId, jwt.getOid(),
+                    provider.getDefaultBoundaryHierarchyType(), jwt, requestInfo);
+        } catch (CustomException e) {
+            if ("EMPLOYEE_CREATION_FAILED".equals(e.getCode())) {
+                throw SsoUserMappingException.contactAdminForHrmsConflict();
+            }
+            throw e;
+        }
 
 
         User createdUser = convertHrmsUserToUser(hrmsUser);

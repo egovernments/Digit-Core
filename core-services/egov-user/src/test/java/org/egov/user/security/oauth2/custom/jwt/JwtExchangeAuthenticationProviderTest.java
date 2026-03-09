@@ -189,6 +189,7 @@ public class JwtExchangeAuthenticationProviderTest {
                                 .build();
 
                                 any(org.egov.user.domain.model.hrms.User.class), anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class)))
                                 .thenReturn(hrmsUser);
 
                 User createdUser = User.builder().uuid("new-uuid").username("johndoe").type(UserType.EMPLOYEE)
@@ -199,6 +200,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 assertNotNull(result);
                                 any(org.egov.user.domain.model.hrms.User.class), eq("PERMANENT"),
                                 eq("1f3572c4-07ce-4d58-86d3-7b6e2458e812"), eq("NMCP"), eq("EMPLOYED"), eq(TENANT_PB),
+                                anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class));
         }
 
         @Test
@@ -248,6 +250,7 @@ public class JwtExchangeAuthenticationProviderTest {
                                 .tenantId(TENANT_PB)
                                 .build();
                                 any(org.egov.user.domain.model.hrms.User.class), anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class)))
                                 .thenReturn(hrmsUser);
 
                 User createdUser = User.builder().uuid("new-uuid").username("johndoe").type(UserType.EMPLOYEE)
@@ -258,6 +261,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 assertNotNull(result);
                                 any(org.egov.user.domain.model.hrms.User.class), eq("CONTRACT"),
                                 eq("design-uuid-123"), eq("IT"), eq("EMPLOYED"), eq(TENANT_PB),
+                                anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class));
         }
 
         @Test
@@ -318,12 +322,14 @@ public class JwtExchangeAuthenticationProviderTest {
                                 .build();
 
                                 any(org.egov.user.domain.model.hrms.User.class), anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class)))
                                 .thenReturn(hrmsUser);
 
                 authenticationProvider.authenticate(authenticationToken);
 
                                 any(org.egov.user.domain.model.hrms.User.class), anyString(),
                                 eq("FieldOfficer"), anyString(), anyString(), eq(TENANT_PB),
+                                anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class));
         }
 
         @Test
@@ -362,12 +368,14 @@ public class JwtExchangeAuthenticationProviderTest {
                                 .build();
 
                                 any(org.egov.user.domain.model.hrms.User.class), anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class)))
                                 .thenReturn(hrmsUser);
 
                 authenticationProvider.authenticate(authenticationToken);
 
                                 any(org.egov.user.domain.model.hrms.User.class), anyString(),
                                 eq("MAPPED_DESIGNATION_ID"), anyString(), anyString(), eq(TENANT_PB),
+                                anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class));
         }
 
         @Test
@@ -513,6 +521,7 @@ public class JwtExchangeAuthenticationProviderTest {
                                 .build();
 
                                 any(org.egov.user.domain.model.hrms.User.class), anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class)))
                                 .thenReturn(hrmsUser);
 
                 User createdUser = User.builder().uuid("new-uuid").username("johndoe").type(UserType.EMPLOYEE)
@@ -681,6 +690,7 @@ public class JwtExchangeAuthenticationProviderTest {
                                 .build();
 
                                 any(org.egov.user.domain.model.hrms.User.class), anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class)))
                                 .thenReturn(hrmsUser);
 
                         .thenThrow(new org.egov.user.domain.exception.DuplicateUserNameException(
