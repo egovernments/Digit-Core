@@ -34,6 +34,15 @@ public class UserIdpDetailsRepository {
         params.put("id", details.getId());
         params.put("tenantid", tenantId);
         params.put("uuid", details.getUuid());
+        params.put("idptokenexp", details.getIdpTokenExp());
+        params.put("lastssologinat", details.getLastSsoLoginAt());
+        params.put("tokenid", details.getTokenId());
+        params.put("mfaenabled", isNull(details.getMfaEnabled()) ? Boolean.FALSE : details.getMfaEnabled());
+        params.put("mfadevicename", details.getMfaDeviceName());
+        params.put("mfaphonelast4", details.getMfaPhoneLast4());
+        params.put("mfaregisteredon", details.getMfaRegisteredOn());
+        params.put("mfadetails", details.getMfaDetails());
+        params.put("createddate", createdDate);
         params.put("lastmodifieddate", now);
         params.put("createdby", details.getCreatedBy());
         params.put("lastmodifiedby", details.getLastModifiedBy());
@@ -41,8 +50,17 @@ public class UserIdpDetailsRepository {
 
         Map<String, Object> auditParams = new HashMap<>();
         auditParams.put("id", UUID.randomUUID());
+        auditParams.put("userid", details.getId());
         auditParams.put("tenantid", tenantId);
         auditParams.put("uuid", details.getUuid());
+        auditParams.put("idptokenexp", details.getIdpTokenExp());
+        auditParams.put("lastssologinat", details.getLastSsoLoginAt());
+        auditParams.put("tokenid", details.getTokenId());
+        auditParams.put("mfaenabled", isNull(details.getMfaEnabled()) ? Boolean.FALSE : details.getMfaEnabled());
+        auditParams.put("mfadevicename", details.getMfaDeviceName());
+        auditParams.put("mfaphonelast4", details.getMfaPhoneLast4());
+        auditParams.put("mfaregisteredon", details.getMfaRegisteredOn());
+        auditParams.put("mfadetails", details.getMfaDetails());
         auditParams.put("createddate", createdDate);
         auditParams.put("lastmodifieddate", now);
         auditParams.put("createdby", details.getCreatedBy());

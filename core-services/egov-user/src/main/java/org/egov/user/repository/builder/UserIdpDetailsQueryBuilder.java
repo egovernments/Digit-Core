@@ -8,12 +8,30 @@ public final class UserIdpDetailsQueryBuilder {
     }
 
     public static final String UPSERT_IDP_DETAILS =
+                    + "(id, tenantid, uuid, idptokenexp, lastssologinat, tokenid, "
+                    + "mfaenabled, mfadevicename, mfaphonelast4, mfaregisteredon, mfadetails, "
+                    + "createddate, lastmodifieddate, createdby, lastmodifiedby) "
+                    + "VALUES (:id, :tenantid, :uuid, :idptokenexp, :lastssologinat, :tokenid, "
+                    + ":mfaenabled, :mfadevicename, :mfaphonelast4, :mfaregisteredon, :mfadetails, "
+                    + ":createddate, :lastmodifieddate, :createdby, :lastmodifiedby) "
                     + "ON CONFLICT (id, tenantid) DO UPDATE SET "
+                    + "idptokenexp = EXCLUDED.idptokenexp, "
+                    + "lastssologinat = EXCLUDED.lastssologinat, "
+                    + "tokenid = EXCLUDED.tokenid, "
+                    + "mfaenabled = EXCLUDED.mfaenabled, "
+                    + "mfadevicename = EXCLUDED.mfadevicename, "
+                    + "mfaphonelast4 = EXCLUDED.mfaphonelast4, "
+                    + "mfaregisteredon = EXCLUDED.mfaregisteredon, "
+                    + "mfadetails = EXCLUDED.mfadetails, "
                     + "lastmodifieddate = EXCLUDED.lastmodifieddate, "
                     + "lastmodifiedby = EXCLUDED.lastmodifiedby";
 
 
     public static final String INSERT_IDP_AUDIT =
+                    + "(id, userid, tenantid, uuid, idptokenexp, lastssologinat, tokenid, "
+                    + "mfaenabled, mfadevicename, mfaphonelast4, mfaregisteredon, mfadetails, "
                     + "createddate, lastmodifieddate, createdby, lastmodifiedby) "
+                    + "VALUES (:id, :userid, :tenantid, :uuid, :idptokenexp, :lastssologinat, :tokenid, "
+                    + ":mfaenabled, :mfadevicename, :mfaphonelast4, :mfaregisteredon, :mfadetails, "
                     + ":createddate, :lastmodifieddate, :createdby, :lastmodifiedby)";
 }

@@ -196,6 +196,8 @@ public class UserTypeQueryBuilder {
             preparedStatementValues.add(userSearchCriteria.getMobileNumber().trim());
         }
 
+        }
+
 //        if (userSearchCriteria.getPan() != null) {
 //            isAppendAndClause = addAndClauseIfRequired(isAppendAndClause, selectQuery);
 //            selectQuery.append(" user.pan = ?");
@@ -222,11 +224,13 @@ public class UserTypeQueryBuilder {
 
         if (userSearchCriteria.getIdpIssuer() != null) {
             isAppendAndClause = addAndClauseIfRequired(isAppendAndClause, selectQuery);
+            selectQuery.append(" userdata.idpissuer = ?");
             preparedStatementValues.add(userSearchCriteria.getIdpIssuer().trim());
         }
 
         if (userSearchCriteria.getIdpSubject() != null) {
             isAppendAndClause = addAndClauseIfRequired(isAppendAndClause, selectQuery);
+            selectQuery.append(" userdata.idpsubject = ?");
             preparedStatementValues.add(userSearchCriteria.getIdpSubject().trim());
         }
 

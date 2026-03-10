@@ -57,6 +57,16 @@ public class UserResultSetExtractor implements ResultSetExtractor<List<User>> {
                         .identificationMark(rs.getString("identificationmark")).uuid(rs.getString("uuid"))
                         .accountLockedDate(rs.getLong("accountlockeddate"))
                         .alternateMobileNumber(rs.getString("alternatemobilenumber"))
+                        .idpIssuer(rs.getString("idpissuer"))
+                        .idpSubject(rs.getString("idpsubject"))
+                        .idpTokenExp(rs.getTimestamp("idptokenexp"))
+                        .lastSsoLoginAt(rs.getTimestamp("lastssologinat"))
+                        .authProvider(rs.getString("authprovider"))
+                        .tokenId(rs.getString("tokenid"))
+                        .mfaDeviceName(rs.getString("mfadevicename"))
+                        .mfaPhoneLast4(rs.getString("mfaphonelast4"))
+                        .mfaRegisteredOn(rs.getTimestamp("mfaregisteredon"))
+                        .mfaDetails(rs.getString("mfadetails"))
                         .build();
 
                 for (UserType type : UserType.values()) {

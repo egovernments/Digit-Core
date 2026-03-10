@@ -586,6 +586,9 @@ public class UserRepository {
         userInputs.put("createdby", entityUser.getLoggedInUserId());
         userInputs.put("lastmodifiedby", entityUser.getLoggedInUserId());
         userInputs.put("alternatemobilenumber", entityUser.getAlternateMobileNumber());
+        userInputs.put("idpissuer", entityUser.getIdpIssuer());
+        userInputs.put("idpsubject", entityUser.getIdpSubject());
+        userInputs.put("authprovider", entityUser.getAuthProvider());
 
         namedParameterJdbcTemplate.update(userTypeQueryBuilder.getInsertUserQuery(), userInputs);
         return entityUser;
