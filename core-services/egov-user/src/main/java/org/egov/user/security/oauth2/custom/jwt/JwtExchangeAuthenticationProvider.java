@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.log4j.MDC;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.utils.MultiStateInstanceUtil;
+import org.egov.tracer.model.CustomException;
 import org.egov.user.config.*;
 import org.egov.user.domain.exception.DuplicateUserNameException;
 import org.egov.user.domain.exception.UserNotFoundException;
@@ -22,6 +23,7 @@ import org.egov.user.domain.service.utils.EncryptionDecryptionUtil;
 import org.egov.user.security.oauth2.custom.service.EmployeeCreationProfile;
 import org.egov.user.security.oauth2.custom.service.IdpGraphService;
 import org.egov.user.security.oauth2.custom.service.impl.NoOpGraphService;
+import org.egov.user.utils.HrmsUserUtil;
 import org.egov.user.web.contract.auth.OidcValidatedJwt;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -45,9 +47,11 @@ import static org.springframework.util.StringUtils.isEmpty;
 @Component
 public class JwtExchangeAuthenticationProvider implements AuthenticationProvider {
 
+
     private final JwtValidationService jwtValidationService;
     private final UserService userService;
     private final MultiStateInstanceUtil centraInstanceUtil;
+    private final HrmsUserUtil hrmsUserUtil;
     private final OidcProviderSupplier oidcProviderSupplier;
     private final List<IdpGraphService> graphServices;
     private final SsoDefaultPasswordResolver ssoDefaultPasswordResolver;
@@ -58,6 +62,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     public JwtExchangeAuthenticationProvider(
             JwtValidationService jwtValidationService,
             UserService userService, MultiStateInstanceUtil centraInstanceUtil,
+            HrmsUserUtil hrmsUserUtil,
             OidcProviderSupplier oidcProviderSupplier,
             List<IdpGraphService> graphServices,
             SsoDefaultPasswordResolver ssoDefaultPasswordResolver,
@@ -67,6 +72,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         this.jwtValidationService = jwtValidationService;
         this.userService = userService;
         this.centraInstanceUtil = centraInstanceUtil;
+        this.hrmsUserUtil = hrmsUserUtil;
         this.oidcProviderSupplier = oidcProviderSupplier;
         this.graphServices = graphServices != null ? graphServices : new ArrayList<>();
                 JwtConstants.MFA_EXTRACTOR_REQUIRED_MESSAGE);
@@ -267,6 +273,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
         org.egov.user.domain.model.hrms.User hrmsUser;
         try {
+            hrmsUser = hrmsUserUtil.createHrmsUser(
                     userToCreate, employeeType, designation, department,
                     provider.getDefaultEmployeeStatus(), tenantId, jwt.getOid(),
                     provider.getDefaultBoundaryHierarchyType(), jwt, requestInfo);
@@ -277,6 +284,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
             throw e;
         }
 
+        log.info("Created HRMS user for user service uuid: {}", hrmsUser.getUserServiceUuid());
 
         User createdUser = convertHrmsUserToUser(hrmsUser);
         createdUser.setPassword(password);
@@ -375,12 +383,15 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         if (!StringUtils.hasText(tokenIssuer)) {
             throw OidcProviderConfigException.issuerMismatch(String.valueOf(tokenIssuer), provider.getId());
         }
+        String normalizedTokenIssuer = normalizeIssuer(tokenIssuer);
         String issuerUri = provider.getIssuerUri();
+        if (StringUtils.hasText(issuerUri) && normalizedTokenIssuer.equals(normalizeIssuer(issuerUri))) {
             return;
         }
         List<String> aliases = provider.getIssuerAliases();
         if (aliases != null) {
             for (String alias : aliases) {
+                if (StringUtils.hasText(alias) && normalizedTokenIssuer.equals(normalizeIssuer(alias))) {
                     return;
                 }
             }
@@ -708,6 +719,18 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
             user.setMfaRegisteredOn(mfa.getMfaRegisteredOn());
     }
 
+    /**
+     * Normalizes issuer URI by trimming whitespace and removing trailing slashes.
+     * This ensures consistent issuer matching across the authentication flow.
+     *
+     * @param issuer the issuer URI to normalize
+     * @return normalized issuer URI, or null if input is null
+     */
+    private String normalizeIssuer(String issuer) {
+        if (issuer == null) {
+            return null;
+        }
+        return issuer.trim().replaceAll("/+$", "");
     }
 
 }

@@ -14,8 +14,15 @@ import org.springframework.stereotype.Service;
 @Service("userKafkaProducer")
 public class Producer {
 
+    private final CustomKafkaTemplate<String, Object> kafkaTemplate;
+    private final MultiStateInstanceUtil centralInstanceUtil;
 
     @Autowired
+    public Producer(CustomKafkaTemplate<String, Object> kafkaTemplate, 
+                   MultiStateInstanceUtil centralInstanceUtil) {
+        this.kafkaTemplate = kafkaTemplate;
+        this.centralInstanceUtil = centralInstanceUtil;
+    }
 
     /**
      * Pushes a message to the given topic. If tenantId is non-null and non-empty and
@@ -31,6 +38,14 @@ public class Producer {
         if (tenantId != null && !tenantId.trim().isEmpty()) {
             resolvedTopic = centralInstanceUtil.getStateSpecificTopicName(tenantId, topic);
             log.debug("Kafka topic for tenantId {} resolved to {}", tenantId, resolvedTopic);
+        }
+        
+        try {
+            kafkaTemplate.send(resolvedTopic, value);
+            log.info("Message sent successfully to topic: {}", resolvedTopic);
+        } catch (Exception e) {
+            log.error("Failed to send message to topic: " + resolvedTopic, e);
+            throw e;
         }
     }
 }
