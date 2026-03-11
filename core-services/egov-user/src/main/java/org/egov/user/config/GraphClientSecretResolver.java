@@ -31,12 +31,15 @@ import java.util.regex.Pattern;
                 + normalizeForEnv(provider.getTenantId())
                 + "_"
                 + normalizeForEnv(provider.getId());
+        log.debug("Resolving Graph client secret for provider: {}", provider.getId());
         String fromEnv = System.getenv(envKey);
         if (StringUtils.hasText(fromEnv)) {
             log.debug("Graph client secret resolved from env var: key={}", envKey);
             return fromEnv;
         }
 
+        log.warn("Graph client secret not configured for provider: {}", provider.getId());
+        throw new IllegalStateException("Graph client secret not configured for provider: " + provider.getId());
     }
 
     private static String normalizeForEnv(String value) {

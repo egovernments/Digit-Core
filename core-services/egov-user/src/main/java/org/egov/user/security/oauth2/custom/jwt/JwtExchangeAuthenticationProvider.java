@@ -10,11 +10,13 @@ import org.egov.user.domain.exception.UserNotFoundException;
 import org.egov.user.domain.exception.sso.OidcProviderConfigException;
 import org.egov.user.domain.exception.sso.SsoMissingParamException;
 import org.egov.user.domain.exception.sso.SsoUserMappingException;
+import org.egov.user.domain.exception.sso.TokenReplayException;
 import org.egov.user.domain.model.Role;
 import org.egov.user.domain.model.SecureUser;
 import org.egov.user.domain.model.User;
 import org.egov.user.domain.model.UserIdpDetails;
 import org.egov.user.domain.model.enums.UserType;
+import org.egov.user.domain.service.SsoUserPersistenceService;
 import org.egov.user.domain.service.UserService;
 import org.egov.user.domain.service.utils.EncryptionDecryptionUtil;
 import org.egov.user.security.oauth2.custom.service.EmployeeCreationProfile;
@@ -50,6 +52,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     private final List<IdpGraphService> graphServices;
     private final SsoDefaultPasswordResolver ssoDefaultPasswordResolver;
     private final NoOpGraphService noOpGraphService;
+    private final SsoUserPersistenceService ssoUserPersistenceService;
     private final EncryptionDecryptionUtil encryptionDecryptionUtil;
 
     public JwtExchangeAuthenticationProvider(
@@ -59,6 +62,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
             List<IdpGraphService> graphServices,
             SsoDefaultPasswordResolver ssoDefaultPasswordResolver,
             NoOpGraphService noOpGraphService,
+            SsoUserPersistenceService ssoUserPersistenceService,
             EncryptionDecryptionUtil encryptionDecryptionUtil) {
         this.jwtValidationService = jwtValidationService;
         this.userService = userService;
@@ -68,6 +72,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 JwtConstants.MFA_EXTRACTOR_REQUIRED_MESSAGE);
         this.ssoDefaultPasswordResolver = ssoDefaultPasswordResolver;
         this.noOpGraphService = noOpGraphService;
+        this.ssoUserPersistenceService = ssoUserPersistenceService;
         this.encryptionDecryptionUtil = encryptionDecryptionUtil;
     }
 
@@ -133,6 +138,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
         validateRequiredParams(jwt, input.tenantId);
 
+        validateTokenReplay(jwt, input.tenantId);
 
 
         UserAndRequestInfo userAndRequestInfo = findOrCreateUser(jwt, providerAndMfa.provider,
@@ -185,8 +191,25 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     /**
+     * Validates that the JWT token has not been used before (replay protection).
+     * 
+     * @param jwt the validated JWT containing tokenId
+     * @param tenantId the tenant ID
+     * @throws TokenReplayException if the tokenId has been used before
      */
+    private void validateTokenReplay(OidcValidatedJwt jwt, String tenantId) {
+        String tokenId = jwt.getTokenId();
+        if (tokenId == null || tokenId.isEmpty()) {
         }
+        
+        // Check if token has been used before via service layer
+        if (ssoUserPersistenceService.isTokenReplay(tokenId, tenantId)) {
+            throw new TokenReplayException(tokenId);
+        }
+    }
+
+    /**
+     */
         AuthProperties.Provider provider = getProviderById(jwt.getProviderId(), tenantId);
         assertIssuerMatchesProvider(jwt, provider);
         return new ProviderAndMfa(provider, mfaDetails);
@@ -215,8 +238,11 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         resolveGraphService(provider).enrichUserWithMfaDetails(userForUpdate, provider, jwt.getOid());
         requestInfo.getUserInfo().setId(userForUpdate.getId());
 
+        UserIdpDetails idpDetails = buildIdpDetails(userForUpdate, jwt);
+
         User originalUser = user;
         if (rolesChanged(user.getRoles(), userForUpdate.getRoles())) {
+            user = ssoUserPersistenceService.updateUserAndUpsertIdpDetails(
         } else {
             User decrypted = encryptionDecryptionUtil.decryptObject(user, "UserSelf", User.class, requestInfo);
             user = decrypted != null ? decrypted : originalUser;
@@ -272,6 +298,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
         try {
             UserIdpDetails idpDetails = buildIdpDetails(createdUser, jwt);
+            User user = ssoUserPersistenceService.updateUserAndUpsertIdpDetails(
             return new UserAndRequestInfo(user, requestInfo);
         } catch (DuplicateUserNameException dupE) {
             log.error("Fatal: duplicate user conflict for oid: {}", jwt.getOid(), dupE);

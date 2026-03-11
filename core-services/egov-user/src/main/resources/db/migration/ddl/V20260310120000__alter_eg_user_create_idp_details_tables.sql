@@ -26,6 +26,7 @@ ALTER TABLE eg_user_audit_table
 -- =====================================================
     id                bigint                    NOT NULL,
     tenantid          character varying(256)    NOT NULL,
+    uuid              character varying(300),
 
     idptokenexp       timestamp,
     lastssologinat    timestamp,
@@ -56,6 +57,7 @@ ALTER TABLE eg_user_audit_table
     id                uuid      NOT NULL DEFAULT gen_random_uuid(),
     userid            bigint    NOT NULL,
     tenantid          character varying(256) NOT NULL,
+    uuid              character varying(300),
 
     idptokenexp       timestamp,
     lastssologinat    timestamp,

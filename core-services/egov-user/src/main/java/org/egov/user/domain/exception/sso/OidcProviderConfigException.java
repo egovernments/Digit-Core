@@ -17,6 +17,10 @@ public class OidcProviderConfigException extends SsoException {
         return new OidcProviderConfigException(SsoErrorCodes.OIDC_ISSUER_MISSING,
     }
 
+    public static OidcProviderConfigException audiencesMissing(String providerId) {
+        return new OidcProviderConfigException(SsoErrorCodes.OIDC_AUDIENCES_MISSING,
+    }
+
     public static OidcProviderConfigException issuerMissingInToken() {
         return new OidcProviderConfigException(SsoErrorCodes.OIDC_ISSUER_MISSING_IN_TOKEN,
                 "Missing issuer (iss) claim in JWT token");

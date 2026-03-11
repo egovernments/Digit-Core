@@ -4,6 +4,7 @@ import org.egov.user.domain.model.UserIdpDetails;
 import org.egov.user.repository.builder.UserIdpDetailsQueryBuilder;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.HashMap;
@@ -26,6 +27,7 @@ public class UserIdpDetailsRepository {
      * @param details  the IDP details to persist (id and tenantId required)
      * @param tenantId tenant for schema replacement
      */
+    @Transactional
     public void upsert(UserIdpDetails details, String tenantId) {
         Date now = new Date();
         Date createdDate = details.getCreatedDate() != null ? details.getCreatedDate() : now;
@@ -66,6 +68,21 @@ public class UserIdpDetailsRepository {
         auditParams.put("createdby", details.getCreatedBy());
         auditParams.put("lastmodifiedby", details.getLastModifiedBy());
 
+    }
+
+    /**
+     * Checks if a tokenId has already been used (token replay protection).
+     * 
+     * @param tokenId the JWT token ID (jti/uti) to check
+     * @param tenantId the tenant ID
+     * @return true if the tokenId has been used before, false otherwise
+     */
+    public boolean isTokenReplay(String tokenId, String tenantId) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("tokenid", tokenId);
+        params.put("tenantid", tenantId);
+
+        return count != null && count > 0;
     }
 
 }

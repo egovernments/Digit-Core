@@ -56,6 +56,7 @@ public class JwtExchangeAuthenticationProviderTest {
         private SsoDefaultPasswordResolver ssoDefaultPasswordResolver;
 
         @Mock
+        private SsoUserPersistenceService ssoUserPersistenceService;
 
         @Mock
         private EncryptionDecryptionUtil encryptionDecryptionUtil;
@@ -68,8 +69,19 @@ public class JwtExchangeAuthenticationProviderTest {
                 List<IdpGraphService> graphServices = Collections.singletonList(msGraphService);
                 authenticationProvider = new JwtExchangeAuthenticationProvider(
                                 jwtValidationService, userService, multiStateInstanceUtil,
+                                ssoUserPersistenceService, encryptionDecryptionUtil);
                 when(encryptionDecryptionUtil.encryptObject(any(UserIdpDetails.class), anyString(), eq(UserIdpDetails.class)))
                                 .thenAnswer(invocation -> invocation.getArgumentAt(0, UserIdpDetails.class));
+                when(ssoUserPersistenceService.updateUserAndUpsertIdpDetails(any(User.class), any(UserIdpDetails.class), anyString(), any(RequestInfo.class)))
+                                .thenAnswer(invocation -> {
+                                    User u = invocation.getArgumentAt(0, User.class);
+                                    return (u != null && u.getType() != null) ? u : User.builder()
+                                            .uuid(u != null ? u.getUuid() : "new-uuid")
+                                            .type(UserType.EMPLOYEE)
+                                            .username(u != null ? u.getUsername() : "johndoe")
+                                            .active(true)
+                                            .build();
+                                });
                 when(authProperties.getProviders()).thenReturn(Collections.singletonList(provider));
                 when(oidcProviderSupplier.getProviders()).thenReturn(Collections.singletonList(provider));
                 when(provider.getId()).thenReturn("oidc-azure");
@@ -120,6 +132,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 assertEquals("uuid", secureUser.getUser().getUuid());
 
                 ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+                verify(ssoUserPersistenceService).updateUserAndUpsertIdpDetails(userCaptor.capture(), any(UserIdpDetails.class), eq(TENANT_PB), any(RequestInfo.class));
                 User updatedUser = userCaptor.getValue();
                 assertEquals("John Doe", updatedUser.getName());
                 assertEquals("john@example.com", updatedUser.getEmailId());
@@ -157,6 +170,8 @@ public class JwtExchangeAuthenticationProviderTest {
 
                 assertNotNull(result);
                 assertTrue(result.getPrincipal() instanceof SecureUser);
+                verify(ssoUserPersistenceService, never()).updateUserAndUpsertIdpDetails(any(User.class), any(UserIdpDetails.class), anyString(), any(RequestInfo.class));
+                verify(ssoUserPersistenceService).upsertIdpDetailsOnly(any(UserIdpDetails.class), eq(TENANT_PB));
         }
 
         @Test
@@ -201,6 +216,7 @@ public class JwtExchangeAuthenticationProviderTest {
                                 any(org.egov.user.domain.model.hrms.User.class), eq("PERMANENT"),
                                 eq("1f3572c4-07ce-4d58-86d3-7b6e2458e812"), eq("NMCP"), eq("EMPLOYED"), eq(TENANT_PB),
                                 anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class));
+                verify(ssoUserPersistenceService).updateUserAndUpsertIdpDetails(any(User.class), any(UserIdpDetails.class), eq(TENANT_PB), any(RequestInfo.class));
         }
 
         @Test
@@ -397,6 +413,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 authenticationProvider.authenticate(authenticationToken);
 
                 ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+                verify(ssoUserPersistenceService).updateUserAndUpsertIdpDetails(userCaptor.capture(), any(UserIdpDetails.class), eq(TENANT_PB), any(RequestInfo.class));
                 assertTrue(userCaptor.getValue().getMfaEnabled());
         }
 
@@ -485,10 +502,12 @@ public class JwtExchangeAuthenticationProviderTest {
                 assertNotNull(result);
                 assertTrue(result instanceof UsernamePasswordAuthenticationToken);
 
+                verify(ssoUserPersistenceService).upsertIdpDetailsOnly(any(UserIdpDetails.class), eq(TENANT_PB));
                 ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
                 User updated = userCaptor.getValue();
                 assertFalse(updated.getAccountLocked());
                 org.junit.Assert.assertNull(updated.getPassword());
+                verify(userService).resetFailedLoginAttempts(unlockedUser);
         }
 
         @Test
@@ -530,6 +549,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 Authentication result = authenticationProvider.authenticate(authenticationToken);
 
                 assertNotNull(result);
+                verify(ssoUserPersistenceService).updateUserAndUpsertIdpDetails(any(User.class), any(UserIdpDetails.class), eq(TENANT_PB), any(RequestInfo.class));
         }
 
         @Test
@@ -555,6 +575,7 @@ public class JwtExchangeAuthenticationProviderTest {
 
                 when(jwtValidationService.validate(anyString(), anyString())).thenReturn(jwt);
                 when(userService.getUniqueUser(anyString(), anyString(), anyString(), any())).thenReturn(user);
+                when(ssoUserPersistenceService.updateUserAndUpsertIdpDetails(any(User.class), any(UserIdpDetails.class), anyString(), any(RequestInfo.class))).thenAnswer(inv -> inv.getArgumentAt(0, User.class).toBuilder().roles(roles).build());
 
 
         }
@@ -693,6 +714,7 @@ public class JwtExchangeAuthenticationProviderTest {
                                 anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class)))
                                 .thenReturn(hrmsUser);
 
+                when(ssoUserPersistenceService.updateUserAndUpsertIdpDetails(any(User.class), any(UserIdpDetails.class), anyString(), any(RequestInfo.class)))
                         .thenThrow(new org.egov.user.domain.exception.DuplicateUserNameException(
                                 new UserSearchCriteria()
                         ));

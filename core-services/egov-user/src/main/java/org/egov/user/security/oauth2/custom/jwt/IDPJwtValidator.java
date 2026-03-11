@@ -87,9 +87,12 @@ public class IDPJwtValidator implements JwtValidator {
                             && err.getDescription().toLowerCase().contains("expired"));
             if (isExpiry) {
                 log.warn("JWT token has expired for issuer: {}", issuer);
+                throw IdpJwtValidationException.expired(e);
+            }
             }
         } catch (Exception e) {
             log.error("Error decoding JWT token", e);
+            throw IdpJwtValidationException.invalid(e);
         }
 
         Map<String, Object> claims;
@@ -265,9 +268,11 @@ public class IDPJwtValidator implements JwtValidator {
     }
 
     /**
+     * Creates JWT validator with timestamp, issuer, and mandatory audience validation.
      *
      * @param provider the OIDC provider configuration
      * @return configured OAuth2TokenValidator
+     * @throws OidcProviderConfigException if no audiences are configured in the provider
      */
     private OAuth2TokenValidator<Jwt> createJwtValidator(AuthProperties.Provider provider) {
         OAuth2TokenValidator<Jwt> timestampValidator = JwtValidators.createDefault();
@@ -277,7 +282,11 @@ public class IDPJwtValidator implements JwtValidator {
         validators.add(timestampValidator);
         validators.add(issuerValidator);
         
+        // Audience validation is now mandatory - provider must have audiences configured
+        if (provider.getAudiences() == null || provider.getAudiences().isEmpty()) {
+            throw OidcProviderConfigException.audiencesMissing(provider.getId());
         }
+        validators.add(new AudienceValidator(provider.getAudiences()));
         
         return new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(validators);
     }
@@ -481,6 +490,8 @@ public class IDPJwtValidator implements JwtValidator {
                 return OAuth2TokenValidatorResult.success();
             }
             
+            log.debug("JWT issuer mismatch: received '{}', allowed {}", iss, allowedIssuersNormalized);
+            return createFailureResult(SsoErrorCodes.MSG_INVALID_ISSUER);
         }
 
         private OAuth2TokenValidatorResult createFailureResult(String message) {
@@ -495,6 +506,7 @@ public class IDPJwtValidator implements JwtValidator {
         /**
          * Creates an audience validator.
          *
+         * @param allowedAudiences list of allowed audience values (must be non-empty)
          */
         private AudienceValidator(List<String> allowedAudiences) {
             this.allowedAudiences = allowedAudiences == null ? Collections.emptySet()
@@ -522,6 +534,8 @@ public class IDPJwtValidator implements JwtValidator {
                 return OAuth2TokenValidatorResult.success();
             }
             
+            log.debug("JWT audience mismatch: received {}, allowed {}", aud, allowedAudiences);
+            return createFailureResult(SsoErrorCodes.MSG_INVALID_AUDIENCE);
         }
 
         private OAuth2TokenValidatorResult createFailureResult(String message) {
