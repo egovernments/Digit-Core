@@ -353,9 +353,7 @@ export const directMapping = async (
   }
   catch (error) {
     logger.error(error.stack || error);
-    throw{
-      message: `Error in localisation service call: ${error.Errors[0].message}`
-    }; 
+    throw { message: `Error in localisation service call: ${errorMessage}` };
   }
 
   
