@@ -168,6 +168,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
         validateRequiredParams(jwt, input.tenantId);
 
+        // TOKEN REPLAY PROTECTION
         validateTokenReplay(jwt, input.tenantId);
 
 
@@ -239,6 +240,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     /**
+     * Resolves provider by JWT provider id and tenant, asserts issuer match, extracts MFA from validated claims.
      */
         AuthProperties.Provider provider = getProviderById(jwt.getProviderId(), tenantId);
         assertIssuerMatchesProvider(jwt, provider);
@@ -273,7 +275,9 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         User originalUser = user;
         if (rolesChanged(user.getRoles(), userForUpdate.getRoles())) {
             user = ssoUserPersistenceService.updateUserAndUpsertIdpDetails(
+                    userForUpdate, idpDetails, tenantId, requestInfo);
         } else {
+            ssoUserPersistenceService.upsertIdpDetailsOnly(idpDetails, tenantId);
             User decrypted = encryptionDecryptionUtil.decryptObject(user, "UserSelf", User.class, requestInfo);
             user = decrypted != null ? decrypted : originalUser;
         }
@@ -331,6 +335,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         try {
             UserIdpDetails idpDetails = buildIdpDetails(createdUser, jwt);
             User user = ssoUserPersistenceService.updateUserAndUpsertIdpDetails(
+                    createdUser, idpDetails, tenantId, requestInfo);
             return new UserAndRequestInfo(user, requestInfo);
         } catch (DuplicateUserNameException dupE) {
             log.error("Fatal: duplicate user conflict for oid: {}", jwt.getOid(), dupE);
