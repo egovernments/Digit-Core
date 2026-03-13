@@ -20,6 +20,7 @@ public class SsoCacheAdminController {
         this.idpJwtValidator = idpJwtValidator;
     }
 
+    @PostMapping("/decoders/_clear")
     }
 
 }
