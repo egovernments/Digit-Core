@@ -2,6 +2,10 @@ package org.egov.user.web.controller;
 
 import org.egov.common.contract.response.ResponseInfo;
 import org.egov.user.security.oauth2.custom.jwt.IDPJwtValidator;
+import org.egov.user.web.contract.SsoCacheClearRequest;
+import org.egov.user.web.contract.factory.ResponseInfoFactory;
+
+import javax.validation.Valid;
 
 /**
  * Internal admin endpoints for managing SSO decoder caches.
@@ -16,11 +20,17 @@ import org.egov.user.security.oauth2.custom.jwt.IDPJwtValidator;
 public class SsoCacheAdminController {
 
     private final IDPJwtValidator idpJwtValidator;
+    private final ResponseInfoFactory responseInfoFactory;
 
+    public SsoCacheAdminController(IDPJwtValidator idpJwtValidator, ResponseInfoFactory responseInfoFactory) {
         this.idpJwtValidator = idpJwtValidator;
+        this.responseInfoFactory = responseInfoFactory;
     }
 
     @PostMapping("/decoders/_clear")
+    public ResponseInfo clearDecodersForTenantAndProvider(@RequestBody @Valid SsoCacheClearRequest request) {
+        idpJwtValidator.clearDecoderCacheFor(request.getTenantId(), request.getProviderId());
+        return responseInfoFactory.createResponseInfoFromRequestInfo(request.getRequestInfo(), true);
     }
 
 }
