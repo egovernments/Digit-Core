@@ -586,6 +586,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
         return org.egov.user.domain.model.hrms.User.builder()
                 .uuid(jwt.getExternalUserId())
+                .emailId(username)
                 .active(true)
                 .accountLocked(false)
                 .tenantId(jwt.getTenantId())
