@@ -2,9 +2,15 @@ package org.egov.user.security.oauth2.custom.jwt;
 
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.utils.MultiStateInstanceUtil;
+import org.egov.tracer.model.CustomException;
 import org.egov.user.config.AuthProperties;
 import org.egov.user.config.OidcProviderSupplier;
 import org.egov.user.config.SsoDefaultPasswordResolver;
+import org.egov.user.domain.exception.sso.SsoException;
+import org.egov.user.domain.exception.sso.SsoMissingParamException;
+import org.egov.user.domain.exception.sso.SsoUserMappingException;
+import org.egov.user.domain.exception.sso.TokenReplayException;
+import org.egov.user.domain.model.*;
 import org.egov.user.domain.model.enums.UserType;
 import org.egov.user.domain.service.SsoUserPersistenceService;
 import org.egov.user.domain.service.UserService;
@@ -24,7 +30,11 @@ import org.mockito.runners.MockitoJUnitRunner;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
+import java.util.*;
 
+import static org.junit.Assert.*;
+import static org.mockito.Matchers.*;
+import static org.mockito.Mockito.*;
 
 @RunWith(MockitoJUnitRunner.class)
 public class JwtExchangeAuthenticationProviderTest {
@@ -64,6 +74,7 @@ public class JwtExchangeAuthenticationProviderTest {
         @Mock
         private EncryptionDecryptionUtil encryptionDecryptionUtil;
 
+        private TokenMfaExtractor tokenMfaExtractor = new TokenMfaExtractor();
 
         private JwtExchangeAuthenticationProvider authenticationProvider;
 
@@ -73,6 +84,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 authenticationProvider = new JwtExchangeAuthenticationProvider(
                                 jwtValidationService, userService, multiStateInstanceUtil,
                                 hrmsUserUtil, oidcProviderSupplier, graphServices,
+                                tokenMfaExtractor, ssoDefaultPasswordResolver, new NoOpGraphService(),
                                 ssoUserPersistenceService, encryptionDecryptionUtil);
                 when(encryptionDecryptionUtil.encryptObject(any(UserIdpDetails.class), anyString(), eq(UserIdpDetails.class)))
                                 .thenAnswer(invocation -> invocation.getArgumentAt(0, UserIdpDetails.class));
@@ -121,6 +133,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_ExistingUser() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -161,6 +174,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_ExistingUser_SameRoles_SkipsUpdate_StillUpsertsIdpDetails() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -194,6 +208,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NewUserCreation() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -250,6 +265,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NewUserCreation_UsesGraphEmployeeProfile() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -304,6 +320,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_MissingUserType_ThrowsSsoMissingParamExceptionWithCorrectErrorCode() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -329,6 +346,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NewUserCreation_DesignationFromClaimKey() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -374,6 +392,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NewUserCreation_DesignationFromDesignationMapping() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -419,14 +438,17 @@ public class JwtExchangeAuthenticationProviderTest {
         }
 
         @Test
+        public void testAuthenticate_MfaEnable_FromJwtClaims() throws Exception {
                 String token = "jwt-assertion";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
                 claims.put("sub", "subject");
                 claims.put("tenantId", TENANT_PB);
                 claims.put("userType", "EMPLOYEE");
+                claims.put("amr", Arrays.asList("pwd", "mfa"));
 
                 OidcValidatedJwt jwt = oidcJwt(claims, token);
 
@@ -450,6 +472,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_MissingJtiAndUti_Throws() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
                 claims.put("sub", "subject");
@@ -468,6 +491,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_InvalidJwt_Throws() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
                 when(jwtValidationService.validate(anyString(), anyString()))
                                 .thenThrow(org.egov.user.domain.exception.sso.IdpJwtValidationException.invalid("Invalid signature", null));
 
@@ -477,6 +501,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_AccountLocked_NotUnlockable_Throws() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
                 claims.put("sub", "subject");
@@ -495,6 +520,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_AccountLocked_Unlockable_SucceedsAndUnlocksAccount() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
                 claims.put("sub", "subject");
@@ -539,6 +565,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NewUserCreation_UpsertsIdpDetails() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -582,6 +609,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_ExistingUserUpdatedSuccessfully() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -633,6 +661,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_InactiveUser_ReturnsCorrectErrorCode() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
                 claims.put("sub", "subject");
@@ -655,6 +684,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_IssuerMismatch_Throws() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "other-issuer");
@@ -673,6 +703,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_ProviderNotFoundForTenant_Throws() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, "unknown-tenant");
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -693,6 +724,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_UserActiveNull_ThrowsAndReturnsCorrectErrorCode() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
                 claims.put("sub", "subject");
@@ -715,6 +747,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_DuplicateUser_ThrowsSsoUserMappingException() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -762,6 +795,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_EmployeeCreationFails_ThrowsSsoUserMappingException() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -800,6 +834,7 @@ public class JwtExchangeAuthenticationProviderTest {
 
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer-alias");
@@ -825,6 +860,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_UtiClaimAccepted_WhenJtiMissing() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -855,6 +891,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_TokenReplay_ThrowsTokenReplayException() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -878,6 +915,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NewUserCreation_CompleteFlow() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -922,6 +960,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_MfaDetailsExtraction_WithNullClaims() {
                 String token = "jwt-assertion";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -948,6 +987,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_MissingTokenId_ThrowsException() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -971,6 +1011,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_MultipleProviders_CorrectSelection() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1008,6 +1049,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_GraphServiceEnrichment_Called() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1034,6 +1076,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NoOpGraphService_Fallback() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1061,6 +1104,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_RequestInfo_CorrectUserMapping() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1089,6 +1133,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_RoleMapping_PreservesTenantId() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1118,6 +1163,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_DesignationResolution_PriorityOrder() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1158,6 +1204,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_IssuerNormalization_TrailingSlashes() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer/");
@@ -1182,6 +1229,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_IssuerNormalization_Whitespace() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "  issuer  ");
@@ -1206,6 +1254,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_CentralInstance_MdcSet() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1231,6 +1280,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NonCentralInstance_MdcNotSet() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1256,6 +1306,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_EmptyRoles_HandledCorrectly() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1281,6 +1332,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_NullRoles_HandledCorrectly() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1306,6 +1358,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_MaxLengthTokenId_HandledCorrectly() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");
@@ -1337,6 +1390,7 @@ public class JwtExchangeAuthenticationProviderTest {
         public void testAuthenticate_SpecialCharactersInClaims_HandledCorrectly() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
 
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("iss", "issuer");

@@ -78,6 +78,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     private final HrmsUserUtil hrmsUserUtil;
     private final OidcProviderSupplier oidcProviderSupplier;
     private final List<IdpGraphService> graphServices;
+    private final TokenMfaExtractor tokenMfaExtractor;
     private final SsoDefaultPasswordResolver ssoDefaultPasswordResolver;
     private final NoOpGraphService noOpGraphService;
     private final SsoUserPersistenceService ssoUserPersistenceService;
@@ -89,6 +90,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
             HrmsUserUtil hrmsUserUtil,
             OidcProviderSupplier oidcProviderSupplier,
             List<IdpGraphService> graphServices,
+            TokenMfaExtractor tokenMfaExtractor,
             SsoDefaultPasswordResolver ssoDefaultPasswordResolver,
             NoOpGraphService noOpGraphService,
             SsoUserPersistenceService ssoUserPersistenceService,
@@ -99,6 +101,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         this.hrmsUserUtil = hrmsUserUtil;
         this.oidcProviderSupplier = oidcProviderSupplier;
         this.graphServices = graphServices != null ? graphServices : new ArrayList<>();
+        this.tokenMfaExtractor = requireNonNull(tokenMfaExtractor,
                 JwtConstants.MFA_EXTRACTOR_REQUIRED_MESSAGE);
         this.ssoDefaultPasswordResolver = ssoDefaultPasswordResolver;
         this.noOpGraphService = noOpGraphService;
@@ -106,18 +109,23 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         this.encryptionDecryptionUtil = encryptionDecryptionUtil;
     }
 
+    /** Holds token and tenant from the incoming authentication. */
     private static final class JwtExchangeInput {
         final String token;
         final String tenantId;
 
+        JwtExchangeInput(String token, String tenantId) {
             this.token = token;
             this.tenantId = tenantId;
         }
     }
 
+    /** Holds resolved provider and MFA details from JWT claims. */
     private static final class ProviderAndMfa {
         final AuthProperties.Provider provider;
+        final TokenMfaDetails mfaDetails;
 
+        ProviderAndMfa(AuthProperties.Provider provider, TokenMfaDetails mfaDetails) {
             this.provider = provider;
             this.mfaDetails = mfaDetails;
         }
@@ -144,6 +152,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
      *   <li>Looks up existing user by issuer, external user ID, and tenant</li>
      *   <li>If user exists: updates user information with latest JWT claims and MFA details</li>
      *   <li>If user not found: creates new HRMS user with employee/project staff mapping</li>
+     *   <li>Applies MFA details from JWT claims and provider-specific graph service</li>
      *   <li>Sets creator ID from OID digits if available</li>
      *   <li>Validates account status (active, not locked)</li>
      *   <li>Unlocks account if eligible based on failed login attempts</li>
@@ -153,6 +162,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
      * <p>Handles both existing user updates and new user creation scenarios with proper
      * exception handling for missing users, duplicate users, inactive accounts, and locked accounts.
      *
+     * @param authentication the JwtExchangeAuthenticationToken containing JWT token and tenant ID
      * @return UsernamePasswordAuthenticationToken with authenticated SecureUser and role-based authorities
      * @throws SsoMissingParamException if tenant ID or user type is missing/invalid
      * @throws SsoUserMappingException if user is inactive, account is permanently locked, or duplicate user conflict
@@ -171,6 +181,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         // TOKEN REPLAY PROTECTION
         validateTokenReplay(jwt, input.tenantId);
 
+        ProviderAndMfa providerAndMfa = resolveProviderAndMfa(jwt, input.tenantId);
 
         UserAndRequestInfo userAndRequestInfo = findOrCreateUser(jwt, providerAndMfa.provider,
                 providerAndMfa.mfaDetails, input.tenantId);
@@ -191,6 +202,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     /**
+     * Extracts JWT and tenant ID from the authentication object.
      */
     private JwtExchangeInput extractJwtExchangeInput(Authentication authentication) {
         String token = (String) authentication.getCredentials();
@@ -201,6 +213,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         }
         }
 
+        return new JwtExchangeInput(token, tenantId);
     }
 
     /**
@@ -242,8 +255,13 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     /**
      * Resolves provider by JWT provider id and tenant, asserts issuer match, extracts MFA from validated claims.
      */
+    private ProviderAndMfa resolveProviderAndMfa(OidcValidatedJwt jwt, String tenantId) {
         AuthProperties.Provider provider = getProviderById(jwt.getProviderId(), tenantId);
         assertIssuerMatchesProvider(jwt, provider);
+
+        // MFA is derived from validated id_token claims. If missing, default is MFA disabled.
+        TokenMfaDetails mfaDetails = tokenMfaExtractor.extractFromClaims(jwt.getClaims());
+
         return new ProviderAndMfa(provider, mfaDetails);
     }
 
@@ -252,6 +270,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
      * then persists user and IDP details. Returns the user and request info for downstream use.
      */
     private UserAndRequestInfo findOrCreateUser(OidcValidatedJwt jwt, AuthProperties.Provider provider,
+            TokenMfaDetails mfaDetails, String tenantId) {
         try {
             return findExistingUserAndUpdate(jwt, provider, mfaDetails, tenantId);
         } catch (UserNotFoundException e) {
@@ -261,6 +280,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     private UserAndRequestInfo findExistingUserAndUpdate(OidcValidatedJwt jwt, AuthProperties.Provider provider,
+            TokenMfaDetails mfaDetails, String tenantId) {
         User user = userService.getUniqueUser(jwt.getIssuer(), jwt.getExternalUserId(), tenantId,
                 UserType.fromValue(jwt.getUserType()));
         RequestInfo requestInfo = getRequestInfo(user);
@@ -286,6 +306,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     private UserAndRequestInfo createNewUser(OidcValidatedJwt jwt, AuthProperties.Provider provider,
+            TokenMfaDetails mfaDetails, String tenantId) {
         RequestInfo requestInfo = getRequestInfo(jwt.getRoles(), jwt.getUserType(), jwt.getOid());
 
         String password = ssoDefaultPasswordResolver.generatePassword();
@@ -734,10 +755,13 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     }
 
     /**
+     * Applies MFA details from JWT claims to user object (only non-null fields).
      * Used before the single update so MFA is persisted in one call.
      *
      * @param user the user object to update
+     * @param mfa the MFA details extracted from JWT claims
      */
+    private void applyMfaDetailsToUser(User user, TokenMfaDetails mfa) {
         if (user == null || mfa == null)
             return;
         if (mfa.getMfaEnabled() != null)

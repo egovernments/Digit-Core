@@ -4,6 +4,7 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 
 /**
  * Authentication token used for JWT exchange flow.
+ * Contains the JWT token from the identity provider and tenant ID.
  */
 public class JwtExchangeAuthenticationToken extends AbstractAuthenticationToken {
 
@@ -23,9 +24,12 @@ public class JwtExchangeAuthenticationToken extends AbstractAuthenticationToken 
     }
 
     /**
+     * Creates a JWT exchange authentication token with JWT token and tenant ID.
      *
      * @param jwt the JWT token from the identity provider
+     * @param tenantId the tenant ID
      */
+    public JwtExchangeAuthenticationToken(String jwt, String tenantId) {
         super(null);
         this.jwt = jwt;
         this.tenantId = tenantId;
