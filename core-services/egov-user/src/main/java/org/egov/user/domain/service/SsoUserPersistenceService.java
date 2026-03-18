@@ -152,6 +152,7 @@ public class SsoUserPersistenceService {
      * @param tokenId the JWT token ID (jti or uti claim) to check for previous usage
      * @param tenantId the tenant identifier to scope the token replay check
      * @return true if the tokenId has been used before or if database check fails, false otherwise
+     * @throws Exception if database query fails (assumes token replay for security)
      */
     public boolean isTokenReplay(String tokenId, String tenantId) {
         try {

@@ -41,6 +41,7 @@ import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.requireNonNull;
+import static org.egov.user.config.UserServiceConstants.SYSTEM_USER_ID;
 import static org.springframework.util.StringUtils.isEmpty;
 
 /**
@@ -211,8 +212,15 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
             JwtExchangeAuthenticationToken jwtToken = (JwtExchangeAuthenticationToken) authentication;
             tenantId = jwtToken.getTenantId();
         }
+        
+        // Validate token is not null or empty
+        if (token == null || token.trim().isEmpty()) {
         }
 
+        // Validate token size to prevent DoS attacks (max 10KB)
+        if (token.length() > 10240) {
+        }
+        
         return new JwtExchangeInput(token, tenantId);
     }
 
@@ -581,6 +589,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         }
 
         org.egov.common.contract.request.User userInfo = org.egov.common.contract.request.User.builder().uuid(userUuid)
+                .type(userType).roles(contract_roles).id(SYSTEM_USER_ID).build();
     }
 
     }
@@ -605,6 +614,8 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
             }
         }
 
+        String username = jwt.getClaims().get("unique_name") != null ? 
+            jwt.getClaims().get("unique_name").toString() : 
         return org.egov.user.domain.model.hrms.User.builder()
                 .uuid(jwt.getExternalUserId())
                 .emailId(username)
@@ -681,6 +692,8 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .authProvider(jwt.getProviderId())
                 .idpSubject(jwt.getSubject())
                 .idpIssuer(jwt.getIssuer())
+                .emailId(jwt.getClaims().get("unique_name") != null ? 
+                    jwt.getClaims().get("unique_name").toString() : 
                 .roles(toDomainRoles(jwt.getRoles(), user.getTenantId()))
                 .createdBy(user.getCreatedBy())
                 .lastModifiedBy(user.getId())

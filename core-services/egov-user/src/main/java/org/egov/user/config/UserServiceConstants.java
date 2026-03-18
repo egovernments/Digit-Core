@@ -72,5 +72,7 @@ public class UserServiceConstants {
 
     public static final String MOBILE_UNIQUE_IDENTIFIER = "mobile";
     
+    public static final Long SYSTEM_USER_ID = 97L;
+    
 }
 
