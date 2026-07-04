@@ -36,6 +36,11 @@ public class UserSearchCriteria {
     private String idpIssuer;
     private String idpSubject;
 
+    // Bulk criteria — when non-empty, produce SQL "IN (...)" and take
+    // precedence over the scalar userName/mobileNumber counterparts.
+    private List<String> userNames;
+    private List<String> mobileNumbers;
+
     public void validate(boolean isInterServiceCall) {
         if (validateIfEmptySearch(isInterServiceCall) || validateIfTenantIdExists(isInterServiceCall)) {
             throw new InvalidUserSearchCriteriaException(this);
@@ -56,7 +61,8 @@ public class UserSearchCriteria {
                     isEmpty(idpIssuer) && isEmpty(idpSubject);
         else
             return isEmpty(userName) && isEmpty(name) && isEmpty(mobileNumber) && isEmpty(emailId) &&
-                    CollectionUtils.isEmpty(uuid);
+                    CollectionUtils.isEmpty(uuid) &&
+                    CollectionUtils.isEmpty(userNames) && CollectionUtils.isEmpty(mobileNumbers);
     }
 
     private boolean validateIfTenantIdExists(boolean isInterServiceCall) {
@@ -68,10 +74,12 @@ public class UserSearchCriteria {
          */
         if (isInterServiceCall)
             return (!isEmpty(userName) || !isEmpty(name) || !isEmpty(mobileNumber) ||
-                    !CollectionUtils.isEmpty(roleCodes))
+                    !CollectionUtils.isEmpty(roleCodes) ||
+                    !CollectionUtils.isEmpty(userNames) || !CollectionUtils.isEmpty(mobileNumbers))
                     && isEmpty(tenantId);
         else
-            return (!isEmpty(userName) || !isEmpty(name) || !isEmpty(mobileNumber))
+            return (!isEmpty(userName) || !isEmpty(name) || !isEmpty(mobileNumber) ||
+                    !CollectionUtils.isEmpty(userNames) || !CollectionUtils.isEmpty(mobileNumbers))
                     && isEmpty(tenantId);
 
     }

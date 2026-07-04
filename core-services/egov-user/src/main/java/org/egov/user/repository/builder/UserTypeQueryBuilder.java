@@ -132,6 +132,7 @@ public class UserTypeQueryBuilder {
                 && userSearchCriteria.getName() == null && userSearchCriteria.getEmailId() == null
                 && userSearchCriteria.getActive() == null && userSearchCriteria.getTenantId() == null
                 && userSearchCriteria.getType() == null && userSearchCriteria.getUuid() == null
+                && CollectionUtils.isEmpty(userSearchCriteria.getUserNames())
                 && userSearchCriteria.getIdpIssuer() == null && userSearchCriteria.getIdpSubject() == null)
             return;
 
@@ -156,6 +157,11 @@ public class UserTypeQueryBuilder {
             preparedStatementValues.add(userSearchCriteria.getUserName().trim());
         }
 
+        if (!isEmpty(userSearchCriteria.getUserNames())) {
+            isAppendAndClause = addAndClauseIfRequired(isAppendAndClause, selectQuery);
+            selectQuery.append(" userdata.username IN (")
+                    .append(getQueryForCollection(userSearchCriteria.getUserNames(), preparedStatementValues))
+                    .append(" )");
         }
 
         if (!userSearchCriteria.isFuzzyLogic() && userSearchCriteria.getName() != null) {
@@ -196,6 +202,11 @@ public class UserTypeQueryBuilder {
             preparedStatementValues.add(userSearchCriteria.getMobileNumber().trim());
         }
 
+        if (!isEmpty(userSearchCriteria.getMobileNumbers())) {
+            isAppendAndClause = addAndClauseIfRequired(isAppendAndClause, selectQuery);
+            selectQuery.append(" userdata.mobilenumber IN (")
+                    .append(getQueryForCollection(userSearchCriteria.getMobileNumbers(), preparedStatementValues))
+                    .append(" )");
         }
 
 //        if (userSearchCriteria.getPan() != null) {
