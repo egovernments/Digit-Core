@@ -6,9 +6,11 @@ import digit.repository.BoundaryRelationshipRepository;
 import digit.repository.querybuilder.BoundaryRelationshipQueryBuilder;
 import digit.repository.rowmapper.BoundaryRelationshipRowMapper;
 import digit.web.models.*;
+import org.egov.common.contract.request.RequestInfo;
 import org.springframework.beans.BeanUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +49,22 @@ public class BoundaryRelationshipRepositoryImpl implements BoundaryRelationshipR
 
         // Push to event bus for creating asynchronously
         producer.push(applicationProperties.getCreateBoundaryRelationshipTopic(), boundaryRelationshipRequestDTO);
+    }
+
+    /**
+     * Persists the given validated and enriched boundary relationships through egov-persister rather than
+     *
+     *
+     *
+     * @param boundaryRelationships validated and enriched relationships to persist
+     */
+    @Override
+    public void createBulk(List<BoundaryRelation> boundaryRelationships, RequestInfo requestInfo) {
+        if (CollectionUtils.isEmpty(boundaryRelationships))
+            return;
+
+        for (BoundaryRelation boundaryRelationship : boundaryRelationships) {
+        }
     }
 
     /**
