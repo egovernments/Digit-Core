@@ -79,6 +79,7 @@ public class RequestEnrichmentFilterHelper implements RewriteFunction<Map, Map> 
 
         exchange.getRequest().mutate().headers(httpHeaders -> {
             httpHeaders.add(CORRELATION_ID_HEADER_NAME, correlationId);
+            if (!ObjectUtils.isEmpty(TenantId)) {
                 httpHeaders.add(REQUEST_TENANT_ID_KEY, TenantId);
             }
         });
