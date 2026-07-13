@@ -158,6 +158,12 @@ public class BoundaryRelationshipService {
             }
         }
 
+        // Persistence is delegated to egov-persister (no direct DB write from this service): the whole
+        // validated + enriched list is published as ONE message (relationships as an array) to the
+        // (CustomKafkaTemplate.send().get()); a publish failure (broker unreachable within max.block.ms,
+        // serialization) is reported transient so the caller retries the batch — re-publishing is a safe
+        // no-op because the insert is idempotent and duplicates are skipped by ON CONFLICT without
+        // aborting the batch.
         List<BoundaryRelation> successfulRelationships = validatedRelationships;
         if (!CollectionUtils.isEmpty(validatedRelationships)) {
             try {

@@ -17,6 +17,7 @@ public interface BoundaryRelationshipRepository {
      * INSERT ... ON CONFLICT (tenantId, code, hierarchyType) DO NOTHING, so redelivery is a safe no-op and
      *
      * @param boundaryRelationships validated and enriched relationships to persist
+     * @param requestInfo request info propagated onto the published message
      */
     public void createBulk(List<BoundaryRelation> boundaryRelationships, RequestInfo requestInfo);
 
