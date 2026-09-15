@@ -356,6 +356,7 @@ public class HrmsUserUtil {
                         // Validate response - handle business validation separately
                         if (response == null || CollectionUtils.isEmpty(response.getEmployees())) {
                                 log.error("Failed to create employee in HRMS for user: {} - null or empty response", user.getName());
+                                throw new CustomException(CUSTOM_EXCEPTION_EMPLOYEE_CREATION_FAILED,
                                         "HRMS employee creation failed: null or empty response");
                         }
 

@@ -313,7 +313,6 @@ public class IDPJwtValidator implements JwtValidator {
      */
     private List<String> extractAudiencesUnverified(String jwt) {
         try {
-            return JWTParser.parse(jwt).getJWTClaimsSet().getIssuer();
             List<String> aud = JWTParser.parse(jwt).getJWTClaimsSet().getAudience();
             return aud == null ? Collections.emptyList() : aud;
         } catch (Exception e) {

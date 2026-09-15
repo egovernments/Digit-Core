@@ -5,6 +5,7 @@ package org.egov.user.repository.builder;
  * 
  * <p>This class contains SQL constants for managing user identity provider details
  * in the eg_user_idp_details and eg_user_idp_details_audit_table tables. All queries
+ * use the same unqualified tables as the deployed egov-user SQL path.</p>
  * 
  * <p>Key operations supported:</p>
  * <ul>
@@ -23,6 +24,7 @@ public final class UserIdpDetailsQueryBuilder {
     }
 
     public static final String UPSERT_IDP_DETAILS =
+            "INSERT INTO eg_user_idp_details "
                     + "(id, tenantid, uuid, idptokenexp, lastssologinat, tokenid, "
                     + "mfaenabled, mfadevicename, mfaphonelast4, mfaregisteredon, mfadetails, "
                     + "createddate, lastmodifieddate, createdby, lastmodifiedby) "
@@ -44,6 +46,7 @@ public final class UserIdpDetailsQueryBuilder {
 
 
     public static final String INSERT_IDP_AUDIT =
+            "INSERT INTO eg_user_idp_details_audit_table "
                     + "(id, userid, tenantid, uuid, idptokenexp, lastssologinat, tokenid, "
                     + "mfaenabled, mfadevicename, mfaphonelast4, mfaregisteredon, mfadetails, "
                     + "createddate, lastmodifieddate, createdby, lastmodifiedby) "
@@ -53,5 +56,6 @@ public final class UserIdpDetailsQueryBuilder {
 
     /** Query to check if a tokenId has already been used (token replay protection). */
     public static final String CHECK_TOKEN_REPLAY =
+            "SELECT COUNT(*) FROM eg_user_idp_details "
             + "WHERE tokenid = :tokenid AND tenantid = :tenantid";
 }

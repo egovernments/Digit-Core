@@ -58,6 +58,7 @@ public class UserSearchCriteria {
         if (isInterServiceCall)
             return isEmpty(userName) && isEmpty(name) && isEmpty(mobileNumber) && isEmpty(emailId) &&
                     CollectionUtils.isEmpty(uuid) && CollectionUtils.isEmpty(id) && CollectionUtils.isEmpty(roleCodes) &&
+                    CollectionUtils.isEmpty(userNames) && CollectionUtils.isEmpty(mobileNumbers) &&
                     isEmpty(idpIssuer) && isEmpty(idpSubject);
         else
             return isEmpty(userName) && isEmpty(name) && isEmpty(mobileNumber) && isEmpty(emailId) &&

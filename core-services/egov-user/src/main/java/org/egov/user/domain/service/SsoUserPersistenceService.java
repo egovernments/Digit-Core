@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SsoUserPersistenceService {
 
     private static final Logger LOG = LoggerFactory.getLogger(SsoUserPersistenceService.class);
+    private static final String CURRENT_TOKEN_CONSTRAINT = "eg_user_idp_details_tokenid_tenantid_key";
 
     private final UserService userService;
     private final UserIdpDetailsRepository userIdpDetailsRepository;
@@ -74,9 +75,13 @@ public class SsoUserPersistenceService {
                                               String tenantId, RequestInfo requestInfo) {
         validateIdpPersistenceInput(idpDetails, tenantId);
         try {
+            // SSO users are built from JWT claims and carry no password: opt into preserving the
+            // stored hash. The two-arg overload keeps the deployed mandatory-password contract.
+            User updatedUser = userService.updateWithoutOtpValidation(user, requestInfo, true);
             userIdpDetailsRepository.upsert(idpDetails, tenantId);
             return updatedUser;
         } catch (DataIntegrityViolationException e) {
+            if (isTokenConstraintViolation(e)) {
                 throw new TokenReplayException(idpDetails.getTokenId());
             }
             throw e;
@@ -105,6 +110,7 @@ public class SsoUserPersistenceService {
         try {
             userIdpDetailsRepository.upsert(idpDetails, tenantId);
         } catch (DataIntegrityViolationException e) {
+            if (isTokenConstraintViolation(e)) {
                 throw new TokenReplayException(idpDetails.getTokenId());
             }
             throw e;
@@ -135,6 +141,11 @@ public class SsoUserPersistenceService {
             LOG.error("IDP details persistence aborted: tenantId is null for userId={}", details.getId());
             throw IdpPersistenceException.invalidInput("tenantId is null");
         }
+    }
+
+    private boolean isTokenConstraintViolation(DataIntegrityViolationException exception) {
+        String message = exception.getMessage();
+        return message != null && message.contains(CURRENT_TOKEN_CONSTRAINT);
     }
 
     /**

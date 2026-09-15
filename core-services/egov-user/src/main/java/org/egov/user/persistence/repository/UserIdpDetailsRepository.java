@@ -17,6 +17,7 @@ import static java.util.Objects.isNull;
 public class UserIdpDetailsRepository {
 
     private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+    public UserIdpDetailsRepository(NamedParameterJdbcTemplate namedParameterJdbcTemplate) {
         this.namedParameterJdbcTemplate = namedParameterJdbcTemplate;
     }
 
@@ -49,6 +50,7 @@ public class UserIdpDetailsRepository {
         params.put("createdby", details.getCreatedBy());
         params.put("lastmodifiedby", details.getLastModifiedBy());
 
+        namedParameterJdbcTemplate.update(UserIdpDetailsQueryBuilder.UPSERT_IDP_DETAILS, params);
 
         Map<String, Object> auditParams = new HashMap<>();
         auditParams.put("id", UUID.randomUUID());
@@ -68,6 +70,7 @@ public class UserIdpDetailsRepository {
         auditParams.put("createdby", details.getCreatedBy());
         auditParams.put("lastmodifiedby", details.getLastModifiedBy());
 
+        namedParameterJdbcTemplate.update(UserIdpDetailsQueryBuilder.INSERT_IDP_AUDIT, auditParams);
     }
 
     /**
@@ -82,6 +85,8 @@ public class UserIdpDetailsRepository {
         params.put("tokenid", tokenId);
         params.put("tenantid", tenantId);
 
+        Integer count = namedParameterJdbcTemplate.queryForObject(
+                UserIdpDetailsQueryBuilder.CHECK_TOKEN_REPLAY, params, Integer.class);
         return count != null && count > 0;
     }
 

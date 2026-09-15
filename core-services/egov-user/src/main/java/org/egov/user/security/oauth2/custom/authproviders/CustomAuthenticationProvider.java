@@ -24,6 +24,7 @@ import org.egov.user.config.OidcProviderSupplier;
 import org.egov.user.config.UserServiceConstants;
 import org.egov.user.domain.exception.DuplicateUserNameException;
 import org.egov.user.domain.exception.UserNotFoundException;
+import org.egov.user.domain.exception.sso.IdpUserAccessRevokedException;
 import org.egov.user.domain.model.SecureUser;
 import org.egov.user.domain.model.User;
 import org.egov.user.domain.model.enums.UserType;
@@ -240,6 +241,20 @@ public class CustomAuthenticationProvider implements AuthenticationProvider {
         if (validator == null) {
             log.warn("IdP user validation skipped: no IdpUserValidator supports provider id={}", provider.getId());
             return;
+        }
+        try {
+            validator.validate(user, provider);
+        } catch (IdpUserAccessRevokedException e) {
+            // A genuine "this IdP user no longer has access" decision: deny the login.
+            throw e;
+        } catch (RuntimeException e) {
+            // FAIL-SAFE. This call reaches an external IdP (e.g. MS Graph) on the password-grant
+            // success path, after the password has already been verified. An IdP or network outage
+            // must not take down password login for users carrying a non-LOCAL authProvider, so any
+            // failure other than an explicit revocation is logged and the login is allowed.
+            log.warn("IdP user validation could not be completed for authProvider={}, tenantId={}; "
+                            + "allowing login on the already-verified password. Cause: {}",
+                    authProvider, tenantId, e.toString());
         }
     }
 

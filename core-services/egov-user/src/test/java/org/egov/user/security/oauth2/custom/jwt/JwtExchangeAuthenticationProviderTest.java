@@ -30,6 +30,7 @@ import org.mockito.Mock;
 import org.mockito.runners.MockitoJUnitRunner;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.egov.user.domain.exception.sso.IdpJwtValidationException;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -471,6 +472,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 assertTrue(authenticationProvider.supports(JwtExchangeAuthenticationToken.class));
         }
 
+        @Test(expected = IdpJwtValidationException.class)
         public void testAuthenticate_MissingJtiAndUti_Throws() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
@@ -500,8 +502,12 @@ public class JwtExchangeAuthenticationProviderTest {
 
                 try {
                         authenticationProvider.authenticate(authenticationToken);
+                        fail("Expected IdpJwtValidationException for invalid JWT");
+                } catch (IdpJwtValidationException e) {
                         // Expected - invalid JWT should result in authentication exception
+                        assertNotNull("Error code should not be null", e.getErrorCode());
                         assertTrue("Error should contain JWT validation failure", 
+                                e.getMessage().contains("Invalid signature"));
                 }
         }
 
@@ -555,6 +561,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 when(jwtValidationService.validate(anyString(), anyString())).thenReturn(jwt);
                 when(userService.getUniqueUser(anyString(), anyString(), anyString(), any())).thenReturn(lockedUser);
                 when(userService.isAccountUnlockAble(lockedUser)).thenReturn(true);
+                when(userService.updateWithoutOtpValidation(any(User.class), any(RequestInfo.class), anyBoolean())).thenReturn(unlockedUser);
 
                 Authentication result = authenticationProvider.authenticate(authenticationToken);
 
@@ -563,6 +570,7 @@ public class JwtExchangeAuthenticationProviderTest {
 
                 verify(ssoUserPersistenceService).upsertIdpDetailsOnly(any(UserIdpDetails.class), eq(TENANT_PB));
                 ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+                verify(userService).updateWithoutOtpValidation(userCaptor.capture(), any(RequestInfo.class), anyBoolean());
                 User updated = userCaptor.getValue();
                 assertFalse(updated.getAccountLocked());
                 org.junit.Assert.assertNull(updated.getPassword());
@@ -992,6 +1000,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 assertFalse(userCaptor.getValue().getMfaEnabled());
         }
 
+        @Test(expected = IdpJwtValidationException.class)
         public void testAuthenticate_MissingTokenId_ThrowsException() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
@@ -1434,8 +1443,12 @@ public class JwtExchangeAuthenticationProviderTest {
 
                 try {
                         authenticationProvider.authenticate(authenticationToken);
+                        fail("Expected IdpJwtValidationException for invalid JWT");
+                } catch (IdpJwtValidationException e) {
                         // Expected - invalid JWT should result in authentication exception
+                        assertNotNull("Error code should not be null", e.getErrorCode());
                         assertTrue("Error should contain JWT validation failure", 
+                                e.getMessage().contains("Invalid JWT"));
                 }
         }
 
@@ -1491,6 +1504,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 } catch (Exception e) {
                         // Expected - JWT with missing required claims should be rejected
                         assertTrue("Should handle missing claims gracefully", 
+                                e instanceof IdpJwtValidationException || 
                                 e instanceof SsoException);
                 }
         }
@@ -1507,6 +1521,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 } catch (Exception e) {
                         // Expected - null token should be rejected
                         assertTrue("Should reject null token", 
+                                e instanceof IdpJwtValidationException || 
                                 e instanceof IllegalArgumentException);
                 }
 
@@ -1520,6 +1535,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 } catch (Exception e) {
                         // Expected - empty token should be rejected
                         assertTrue("Should reject empty token", 
+                                e instanceof IdpJwtValidationException || 
                                 e instanceof IllegalArgumentException);
                 }
         }
@@ -1541,6 +1557,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 } catch (Exception e) {
                         // If it fails, should fail gracefully without crashing
                         assertTrue("Should handle large token gracefully", 
+                                e instanceof IdpJwtValidationException || 
                                 e instanceof SsoException);
                 }
         }

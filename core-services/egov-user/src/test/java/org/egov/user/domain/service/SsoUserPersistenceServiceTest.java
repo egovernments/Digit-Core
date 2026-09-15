@@ -19,6 +19,7 @@ import java.util.Date;
 
 import static org.junit.Assert.*;
 import static org.mockito.Matchers.any;
+import static org.mockito.Matchers.anyBoolean;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.*;
@@ -85,6 +86,7 @@ public class SsoUserPersistenceServiceTest {
                 .name("Updated User")
                 .build();
 
+        when(userService.updateWithoutOtpValidation(any(User.class), any(RequestInfo.class), anyBoolean()))
                 .thenReturn(expectedUpdatedUser);
         doNothing().when(userIdpDetailsRepository).upsert(any(UserIdpDetails.class), anyString());
 
@@ -96,6 +98,7 @@ public class SsoUserPersistenceServiceTest {
         assertNotNull(result);
         assertEquals("updateduser", result.getUsername());
         assertEquals("Updated User", result.getName());
+        verify(userService).updateWithoutOtpValidation(testUser, testRequestInfo, true);
         verify(userIdpDetailsRepository).upsert(testIdpDetails, TENANT_ID);
     }
 
@@ -105,6 +108,7 @@ public class SsoUserPersistenceServiceTest {
         DataIntegrityViolationException constraintViolation = new DataIntegrityViolationException(
                 "Duplicate key value violates unique constraint \"eg_user_idp_details_tokenid_tenantid_key\"");
         
+        when(userService.updateWithoutOtpValidation(any(User.class), any(RequestInfo.class), anyBoolean()))
                 .thenReturn(testUser);
         doThrow(constraintViolation).when(userIdpDetailsRepository).upsert(any(UserIdpDetails.class), anyString());
 
@@ -119,6 +123,7 @@ public class SsoUserPersistenceServiceTest {
         DataIntegrityViolationException otherViolation = new DataIntegrityViolationException(
                 "Some other constraint violation");
         
+        when(userService.updateWithoutOtpValidation(any(User.class), any(RequestInfo.class), anyBoolean()))
                 .thenReturn(testUser);
         doThrow(otherViolation).when(userIdpDetailsRepository).upsert(any(UserIdpDetails.class), anyString());
 
@@ -257,6 +262,7 @@ public class SsoUserPersistenceServiceTest {
                 .tokenId(null)
                 .build();
 
+        when(userService.updateWithoutOtpValidation(any(User.class), any(RequestInfo.class), anyBoolean()))
                 .thenReturn(testUser);
         doNothing().when(userIdpDetailsRepository).upsert(any(UserIdpDetails.class), anyString());
 
@@ -266,6 +272,7 @@ public class SsoUserPersistenceServiceTest {
 
         // Assert
         assertNotNull(result);
+        verify(userService).updateWithoutOtpValidation(testUser, testRequestInfo, true);
         verify(userIdpDetailsRepository).upsert(detailsWithoutTokenId, TENANT_ID);
     }
 
@@ -279,6 +286,7 @@ public class SsoUserPersistenceServiceTest {
                 .tokenId("")
                 .build();
 
+        when(userService.updateWithoutOtpValidation(any(User.class), any(RequestInfo.class), anyBoolean()))
                 .thenReturn(testUser);
         doNothing().when(userIdpDetailsRepository).upsert(any(UserIdpDetails.class), anyString());
 
@@ -288,6 +296,7 @@ public class SsoUserPersistenceServiceTest {
 
         // Assert
         assertNotNull(result);
+        verify(userService).updateWithoutOtpValidation(testUser, testRequestInfo, true);
         verify(userIdpDetailsRepository).upsert(detailsWithEmptyTokenId, TENANT_ID);
     }
 }

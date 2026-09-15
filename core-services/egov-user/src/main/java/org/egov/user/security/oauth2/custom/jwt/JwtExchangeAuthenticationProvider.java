@@ -8,6 +8,7 @@ import org.egov.tracer.model.CustomException;
 import org.egov.user.config.*;
 import org.egov.user.domain.exception.DuplicateUserNameException;
 import org.egov.user.domain.exception.UserNotFoundException;
+import org.egov.user.domain.exception.sso.IdpJwtValidationException;
 import org.egov.user.domain.exception.sso.OidcProviderConfigException;
 import org.egov.user.domain.exception.sso.SsoMissingParamException;
 import org.egov.user.domain.exception.sso.SsoUserMappingException;
@@ -179,6 +180,13 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     public Authentication authenticate(Authentication authentication) {
         JwtExchangeInput input = extractJwtExchangeInput(authentication);
 
+        // NOTE: SSO failures are deliberately NOT wrapped in OAuth2AuthenticationException here.
+        // OAuth2AuthenticationException extends AuthenticationException, and
+        // CustomAuthenticationManager.authenticate() catches AuthenticationException, logs it and
+        // continues the provider loop — so a wrapped SSO failure is swallowed and the caller gets the
+        // generic "AUTHENTICATION_FAILURE" 400 instead of the SSO error code. SsoException extends
+        // RuntimeException, so letting it propagate reaches CustomWebResponseExceptionTranslator and
+        // surfaces the real error code and status.
         OidcValidatedJwt jwt = jwtValidationService.validate(input.token, input.tenantId);
 
         validateRequiredParams(jwt, input.tenantId);
@@ -219,10 +227,12 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         
         // Validate token is not null or empty
         if (token == null || token.trim().isEmpty()) {
+            throw new IdpJwtValidationException(SsoErrorCodes.JWT_INVALID, "Token cannot be null or empty");
         }
 
         // Validate token size to prevent DoS attacks (max 10KB)
         if (token.length() > 10240) {
+            throw new IdpJwtValidationException(SsoErrorCodes.JWT_INVALID, "Token size exceeds maximum allowed limit");
         }
         
         return new JwtExchangeInput(token, tenantId);
@@ -256,6 +266,8 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     private void validateTokenReplay(OidcValidatedJwt jwt, String tenantId) {
         String tokenId = jwt.getTokenId();
         if (tokenId == null || tokenId.isEmpty()) {
+            throw new IdpJwtValidationException(SsoErrorCodes.JWT_INVALID,
+                    JwtConstants.ERROR_MISSING_TOKEN_ID);
         }
         
         // Check if token has been used before via service layer
@@ -537,6 +549,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .username(user.getUserName())
                 .emailId(user.getEmailId())
                 .mobileNumber(user.getMobileNumber())
+                .locale("en_IN")
                 .mobileValidationMandatory(false)
                 .type(UserType.fromValue(user.getType()))
                 .roles(domainRoles)
@@ -691,6 +704,8 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .accountLocked(false)
                 .password(null)
                 .build();
+        // SSO path: no password in the JWT-derived User, so preserve the stored hash.
+        return userService.updateWithoutOtpValidation(userToBeUpdated, requestInfo, true);
     }
 
     /**
@@ -710,6 +725,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
                 .name(name)
                 .emailId(jwt.getClaims().get("unique_name") != null ? 
                     jwt.getClaims().get("unique_name").toString() : 
+                    jwt.getEmail()) // Use unique_name which has the email, fallback to preferred_username
                 .roles(toDomainRoles(jwt.getRoles(), user.getTenantId()))
                 .createdBy(user.getCreatedBy())
                 .lastModifiedBy(user.getId())
@@ -726,6 +742,8 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
     private UserIdpDetails buildIdpDetails(User user, OidcValidatedJwt jwt) {
         String tokenId = jwt.getTokenId();
         if (tokenId == null || tokenId.isEmpty()) {
+            throw new IdpJwtValidationException(SsoErrorCodes.JWT_INVALID,
+                    JwtConstants.ERROR_MISSING_TOKEN_ID);
         }
         return UserIdpDetails.builder()
                 .id(user.getId())

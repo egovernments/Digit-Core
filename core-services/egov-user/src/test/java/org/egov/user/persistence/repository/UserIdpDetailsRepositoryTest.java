@@ -28,6 +28,7 @@ import static org.mockito.Mockito.*;
  * </ul>
  * 
  * <p>Tests use mock objects to isolate the repository logic and verify proper
+ * interaction with the JDBC template.</p>
  */
 public class UserIdpDetailsRepositoryTest {
 
@@ -37,6 +38,7 @@ public class UserIdpDetailsRepositoryTest {
     @Before
     public void setup() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
+        repository = new UserIdpDetailsRepository(jdbcTemplate);
     }
 
     @Test
@@ -46,6 +48,7 @@ public class UserIdpDetailsRepositoryTest {
                 .tenantId("pb.amritsar")
                 .uuid("uuid-1")
                 .tokenId("token-1")
+                .idpTokenExp(new Date(System.currentTimeMillis() + 3600000))
                 .mfaEnabled(Boolean.TRUE)
                 .mfaDeviceName("device")
                 .mfaPhoneLast4("1234")
@@ -94,6 +97,7 @@ public class UserIdpDetailsRepositoryTest {
                 .tenantId("pb.amritsar")
                 .uuid("uuid-2")
                 .tokenId("token-2")
+                .idpTokenExp(new Date(System.currentTimeMillis() + 3600000))
                 .createdDate(created)
                 .createdBy(10L)
                 .lastModifiedBy(11L)
@@ -117,6 +121,7 @@ public class UserIdpDetailsRepositoryTest {
                 .tenantId("pb.amritsar")
                 .uuid("uuid-3")
                 .tokenId("token-3")
+                .idpTokenExp(new Date(System.currentTimeMillis() + 3600000))
                 .createdBy(10L)
                 .lastModifiedBy(11L)
                 .build();
@@ -139,6 +144,9 @@ public class UserIdpDetailsRepositoryTest {
         boolean replay = repository.isTokenReplay("token-1", "pb");
 
         assertTrue(replay);
+        verify(jdbcTemplate).queryForObject(
+                eq(UserIdpDetailsQueryBuilder.CHECK_TOKEN_REPLAY), anyMap(), eq(Integer.class));
+        assertTrue(UserIdpDetailsQueryBuilder.CHECK_TOKEN_REPLAY.contains("eg_user_idp_details"));
     }
 
     @Test
