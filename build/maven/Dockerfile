@@ -11,7 +11,8 @@ COPY ${WORK_DIR}/src ./src
 RUN mvn -B -f /app/pom.xml package
 
 # Runtime image – using a multi-arch base image
-FROM amazoncorretto:17-alpine
+# Java4Shell (CVE-2026-114938): pin patched Corretto 17.0.21.1
+FROM amazoncorretto:17.0.21-alpine@sha256:45f029c659c0205534dee537231ba394daaea0b14ecbad59b55af9135a2c5211
 
 WORKDIR /opt/egov
 
