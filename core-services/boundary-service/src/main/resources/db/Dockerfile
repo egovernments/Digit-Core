@@ -1,4 +1,4 @@
-FROM egovio/flyway:11.14.1-postgres@sha256:1ce19a90ad6d0c5d71c468d3a672e6944c16c44954a2a22e69d738b55ef3e48b
+FROM egovio/flyway:11.14.1-postgres
 
 COPY ./migration/main /flyway/sql
 
