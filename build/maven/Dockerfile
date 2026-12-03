@@ -11,8 +11,8 @@ COPY ${WORK_DIR}/src ./src
 RUN mvn -B -f /app/pom.xml package -DskipTests
 
 # ─────────────── RUNTIME STAGE ───────────────
-# Java4Shell (CVE-2026-114938): distroless java17 (JDK 17.0.18) is unpatched; pin patched Temurin JRE 17.0.21.1+2, keep non-root
-FROM eclipse-temurin:17.0.21.1_2-jre
+# Java4Shell (CVE-2026-114938): distroless java17 (JDK 17.0.18) is unpatched; use Temurin 17 JRE floating on the minor line (auto-patches on rebuild, currently >= 17.0.21.1), keep non-root
+FROM eclipse-temurin:17-jre
 
 WORKDIR /opt/egov
 
