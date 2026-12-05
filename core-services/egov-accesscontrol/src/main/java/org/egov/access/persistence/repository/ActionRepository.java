@@ -686,7 +686,6 @@ private List<Action> convertToAction(ActionRequest actionRequest,JSONArray actio
 		// TODO Auto-generated method stub
 				RequestInfo ri = new RequestInfo();
 				ri.setAction("action");
-				ri.setAuthToken("a487e887-cafd-41cf-bb8a-2245acbb6c01");
 				/*ri.setTs(new Date());*/
 				ri.setApiId("apiId");
 				ri.setVer("version");
