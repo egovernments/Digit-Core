@@ -71,9 +71,29 @@ class TransactionAccessServiceTest {
         }
 
         @Test
-        void citizenSearchByAnotherPersonsUserUuidIsAllowed() {
+        void citizenSearchByAnotherPersonsUserUuidIsRejected() {
             TransactionCriteria criteria = TransactionCriteria.builder().tenantId("pb.amritsar").userUuid(OTHER_UUID).build();
-            assertDoesNotThrow(() -> enforce.validateSearch(citizen(), criteria));
+            CustomException e = assertThrows(CustomException.class, () -> enforce.validateSearch(citizen(), criteria));
+            assertTrue(errorCodes(e).contains("PG_SEARCH_USERUUID_NOT_ALLOWED"));
+        }
+
+        @Test
+        void citizenSearchByAnotherPersonsUserUuidWithConsumerCodeIsRejected() {
+            TransactionCriteria criteria = TransactionCriteria.builder().tenantId("pb.amritsar")
+                    .consumerCode("PT-1").userUuid(OTHER_UUID).build();
+            assertThrows(CustomException.class, () -> enforce.validateSearch(citizen(), criteria));
+        }
+
+        @Test
+        void citizenSearchByAnotherPersonsUserUuidIsOnlyLoggedInLogMode() {
+            TransactionCriteria criteria = TransactionCriteria.builder().tenantId("pb.amritsar").userUuid(OTHER_UUID).build();
+            assertDoesNotThrow(() -> new TransactionAccessService("log", 2, false).validateSearch(citizen(), criteria));
+        }
+
+        @Test
+        void employeeSearchByAnyUserUuidIsAllowed() {
+            TransactionCriteria criteria = TransactionCriteria.builder().tenantId("pb.amritsar").userUuid(OTHER_UUID).build();
+            assertDoesNotThrow(() -> enforce.validateSearch(requestInfo("emp-1", "EMPLOYEE", "pb.amritsar"), criteria));
         }
 
         @Test
@@ -234,6 +254,14 @@ class TransactionAccessServiceTest {
             enforce.maskPayerDetails(requestInfo("emp-1", "EMPLOYEE", "pb.amritsar"), Arrays.asList(txn));
 
             assertSame(original, txn.getUser());
+            assertEquals("9111111111", txn.getUser().getMobileNumber());
+        }
+
+        @Test
+        void systemUserIsNeverMasked() {
+            Transaction txn = txnPaidBy(OTHER_UUID);
+            enforce.maskPayerDetails(requestInfo("sys-1", "SYSTEM"), Arrays.asList(txn));
+
             assertEquals("9111111111", txn.getUser().getMobileNumber());
         }
 
