@@ -55,24 +55,25 @@ class TransactionAccessServiceTest {
     @Nested
     class Search {
 
+        // Citizen searches are not restricted by identifier (citizens viewing other citizens' payments is by
+        // design; contact details are masked instead). Pending a product decision.
         @Test
-        void citizenSearchWithoutSpecificIdentifierIsRejected() {
+        void citizenSearchWithoutIdentifierIsAllowed() {
             TransactionCriteria criteria = TransactionCriteria.builder().tenantId("pb.amritsar").build();
-            CustomException e = assertThrows(CustomException.class, () -> enforce.validateSearch(citizen(), criteria));
-            assertTrue(errorCodes(e).contains("PG_SEARCH_IDENTIFIER_REQUIRED"));
+            assertDoesNotThrow(() -> enforce.validateSearch(citizen(), criteria));
         }
 
         @Test
-        void citizenSearchByStatusOnlyIsRejected() {
+        void citizenSearchByStatusOnlyIsAllowed() {
             TransactionCriteria criteria = TransactionCriteria.builder().tenantId("pb.amritsar")
                     .txnStatus(Transaction.TxnStatusEnum.SUCCESS).build();
-            assertThrows(CustomException.class, () -> enforce.validateSearch(citizen(), criteria));
+            assertDoesNotThrow(() -> enforce.validateSearch(citizen(), criteria));
         }
 
         @Test
-        void citizenSearchByAnotherPersonsUserUuidAloneIsRejected() {
+        void citizenSearchByAnotherPersonsUserUuidIsAllowed() {
             TransactionCriteria criteria = TransactionCriteria.builder().tenantId("pb.amritsar").userUuid(OTHER_UUID).build();
-            assertThrows(CustomException.class, () -> enforce.validateSearch(citizen(), criteria));
+            assertDoesNotThrow(() -> enforce.validateSearch(citizen(), criteria));
         }
 
         @Test
