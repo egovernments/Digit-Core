@@ -30,6 +30,7 @@ import java.util.Map;
  *     <li>The caller must hold a role for the requested tenant, its state-level tenant or the central-instance
  *     tenant (the same rule egov-accesscontrol applies). SYSTEM users are exempt.</li>
  *     <li>The request must carry the caller's user details.</li>
+ *     <li>A citizen may filter by userUuid only with their own uuid.</li>
  * </ol>
  * Masking: when the caller is a citizen (or unknown) and is not the payer of a transaction, the payer's mobile
  * number, user name and email are masked. Employee and system responses are unchanged.
@@ -93,6 +94,10 @@ public class TransactionAccessService {
         } else if (!SYSTEM.equalsIgnoreCase(caller.getType())) {
             if (!isBlank(tenantId) && !hasRoleForTenant(caller, tenantId))
                 errors.put("PG_SEARCH_TENANT_NOT_ALLOWED", "Caller is not authorized to search transactions of this tenant");
+
+            if (CITIZEN.equalsIgnoreCase(caller.getType()) && !isBlank(criteria.getUserUuid())
+                    && !criteria.getUserUuid().equals(caller.getUuid()))
+                errors.put("PG_SEARCH_USERUUID_NOT_ALLOWED", "A citizen can search by their own userUuid only");
         }
 
         if (errors.isEmpty())
