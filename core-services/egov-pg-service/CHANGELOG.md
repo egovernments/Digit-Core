@@ -7,7 +7,7 @@ All notable changes to this module will be documented in this file.
 - Security: access checks on `POST /transaction/v1/_search` (CERT-In report, CWE-639 / CWE-862 / CWE-200)
   - `tenantId` is mandatory
   - the caller must hold a role for the requested tenant, its state-level tenant or the central-instance tenant; SYSTEM users are exempt
-  - a citizen must search by txnId, consumerCode, billId, receipt or their own userUuid
+  - the request must carry the caller's user details
 - Security: payer mobile number, user name and email are masked in search and `_update` responses when the caller is a citizen who is not the payer; employee responses are unchanged
 - New property `pg.search.authz.mode` (`off` | `log` | `enforce`, default `log`). In `log` mode searches that would be rejected are only logged; masking applies in `log` and `enforce`
 

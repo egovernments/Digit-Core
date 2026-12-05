@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Access checks for transaction search and masking of payer contact details in responses.
@@ -30,7 +29,7 @@ import java.util.Objects;
  *     <li>{@code tenantId} is mandatory.</li>
  *     <li>The caller must hold a role for the requested tenant, its state-level tenant or the central-instance
  *     tenant (the same rule egov-accesscontrol applies). SYSTEM users are exempt.</li>
- *     <li>A citizen must search by at least one of txnId, consumerCode, billId, receipt or their own userUuid.</li>
+ *     <li>The request must carry the caller's user details.</li>
  * </ol>
  * Masking: when the caller is a citizen (or unknown) and is not the payer of a transaction, the payer's mobile
  * number, user name and email are masked. Employee and system responses are unchanged.
@@ -94,10 +93,6 @@ public class TransactionAccessService {
         } else if (!SYSTEM.equalsIgnoreCase(caller.getType())) {
             if (!isBlank(tenantId) && !hasRoleForTenant(caller, tenantId))
                 errors.put("PG_SEARCH_TENANT_NOT_ALLOWED", "Caller is not authorized to search transactions of this tenant");
-
-            if (CITIZEN.equalsIgnoreCase(caller.getType()) && !hasSpecificIdentifier(criteria, caller))
-                errors.put("PG_SEARCH_IDENTIFIER_REQUIRED",
-                        "Search by txnId, consumerCode, billId, receipt or your own userUuid");
         }
 
         if (errors.isEmpty())
@@ -180,13 +175,6 @@ public class TransactionAccessService {
         if (stateLevelTenantLength < parts.length)
             return String.join(".", java.util.Arrays.copyOfRange(parts, 0, stateLevelTenantLength));
         return tenantId;
-    }
-
-    private boolean hasSpecificIdentifier(TransactionCriteria criteria, User caller) {
-        if (!isBlank(criteria.getTxnId()) || !isBlank(criteria.getConsumerCode())
-                || !isBlank(criteria.getBillId()) || !isBlank(criteria.getReceipt()))
-            return true;
-        return !isBlank(criteria.getUserUuid()) && Objects.equals(criteria.getUserUuid(), caller.getUuid());
     }
 
     static String maskKeepLastFour(String value) {
