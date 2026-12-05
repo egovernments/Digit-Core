@@ -8,6 +8,7 @@ All notable changes to this module will be documented in this file.
   - `tenantId` is mandatory
   - the caller must hold a role for the requested tenant, its state-level tenant or the central-instance tenant; SYSTEM users are exempt
   - the request must carry the caller's user details
+  - a citizen may filter by userUuid only with their own uuid
 - Security: payer mobile number, user name and email are masked in search and `_update` responses when the caller is a citizen who is not the payer; employee responses are unchanged
 - New property `pg.search.authz.mode` (`off` | `log` | `enforce`, default `log`). In `log` mode searches that would be rejected are only logged; masking applies in `log` and `enforce`
 
