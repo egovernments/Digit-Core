@@ -1,6 +1,11 @@
 # Changelog
 All notable changes to this module will be documented in this file.
 
+## 2.9.4 - 2026-12-07
+- Cache MDMS id-format and city-code lookups (Caffeine, `idgen.mdms.cache.ttl.minutes=60`, `idgen.mdms.cache.max.size=1000`) so bulk ID generation does not call MDMS for every ID. An MDMS id-format change can take up to the TTL to show.
+- Sequence names taken from an id format must be plain SQL identifiers (optionally schema-qualified); others fail with `INVALID_SEQ_NAME`
+- Upgraded tracer to 2.9.3-SNAPSHOT (correlationId and tenantId carried on Kafka messages)
+
 ## 2.9.3 - 2026-03-16
 - Upgraded Spring Boot version from 3.2.2 to 3.4.5 to fix HIGH/CRITICAL CVEs
 - Upgraded tracer, services-common, mdms-client, enc-client library versions
