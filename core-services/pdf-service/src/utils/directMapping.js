@@ -365,6 +365,8 @@ export const directMapping = async (
   catch (error) {
     logger.error(`TENANTID=${tenantId}, CORRELATION_ID=${correlationId}, STAGE=directMapping, PDF_KEY=${pdfKey}, ERROR=localisation service call failed: ${error.message}`);
     logger.error(error.stack || error);
+    let errorMessage = (error.response && error.response.data && error.response.data.Errors
+        && error.response.data.Errors[0] && error.response.data.Errors[0].message) || error.message;
     throw { message: `Error in localisation service call: ${errorMessage}` };
   }
 
