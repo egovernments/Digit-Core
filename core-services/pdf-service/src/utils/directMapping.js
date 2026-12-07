@@ -6,7 +6,8 @@ import {
   getLocalisationkey,
   findLocalisation,
   getDateInRequiredFormat,
-  getValue
+  getValue,
+  getCorrelationId
 } from "./commons";
 
 var { JSONPath } = require("jsonpath-plus");
@@ -41,6 +42,9 @@ export const directMapping = async (
   var localisationCodes = [];
   var localisationModules = [];
   var variableToModuleMap = {};
+  let correlationId = getCorrelationId(requestInfo);
+  let tenantId = get(requestInfo, "userInfo.tenantId") || null;
+  logger.info(`TENANTID=${tenantId}, CORRELATION_ID=${correlationId}, STAGE=directMapping, PDF_KEY=${pdfKey}, STATUS=start`);
   // using jp-jsonpath because loadash can not handele '*'
   var objectOfDirectMapping = jp.query(
     dataconfig,
@@ -91,8 +95,14 @@ export const directMapping = async (
       variableTovalueMap[directArr[i].jPath] = externalHost;
     }
     else if (directArr[i].type == "function") {
-      var fun = Function("type", directArr[i].format);
-      variableTovalueMap[directArr[i].jPath] = fun(directArr[i].val[0]);
+      let input = directArr[i].val && directArr[i].val[0];
+      try {
+        var fun = Function("type", directArr[i].format);
+        variableTovalueMap[directArr[i].jPath] = fun(input);
+      } catch (error) {
+        logger.error(`TENANTID=${tenantId}, CORRELATION_ID=${correlationId}, STAGE=directMapping, PDF_KEY=${pdfKey}, ERROR=function mapping failed for VARIABLE=${directArr[i].jPath}, SOURCE_PATH=${directArr[i].valJsonPath}, INPUT=${JSON.stringify(input)}, FORMAT=${directArr[i].format}: ${error.message}`);
+        variableTovalueMap[directArr[i].jPath] = "NA";
+      }
     } else if (directArr[i].type == "image") {
       try {
         var response = await axios.get(directArr[i].url, {
@@ -105,6 +115,7 @@ export const directMapping = async (
           Buffer.from(response.data).toString("base64");
         //  logger.info("loaded image: "+directArr[i].url);
       } catch (error) {
+        logger.error(`TENANTID=${tenantId}, CORRELATION_ID=${correlationId}, STAGE=directMapping, PDF_KEY=${pdfKey}, ERROR=loading image from ${directArr[i].url} failed: ${error.message}`);
         logger.error(error.stack || error);
         throw {
           message: `error while loading image from: ${directArr[i].url}`
@@ -352,10 +363,11 @@ export const directMapping = async (
     });
   }
   catch (error) {
+    logger.error(`TENANTID=${tenantId}, CORRELATION_ID=${correlationId}, STAGE=directMapping, PDF_KEY=${pdfKey}, ERROR=localisation service call failed: ${error.message}`);
     logger.error(error.stack || error);
-    throw{
-      message: `Error in localisation service call: ${error.Errors[0].message}`
-    }; 
+    let errorMessage = (error.response && error.response.data && error.response.data.Errors
+        && error.response.data.Errors[0] && error.response.data.Errors[0].message) || error.message;
+    throw { message: `Error in localisation service call: ${errorMessage}` };
   }
 
   
@@ -397,9 +409,10 @@ export const directMapping = async (
             }
           }
         });
-      });    
+      });
     }
 
   });
-  
+
+  logger.info(`TENANTID=${tenantId}, CORRELATION_ID=${correlationId}, STAGE=directMapping, PDF_KEY=${pdfKey}, STATUS=done`);
 };

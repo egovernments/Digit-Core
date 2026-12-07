@@ -1,6 +1,13 @@
 # Changelog
 All notable changes to this module will be documented in this file.
 
+## 1.2.4 - 2026-12-07
+- Skip the localization search when a PDF has no codes to translate (an empty search made localization load its whole table)
+- State-level tenant for localization and external API calls is derived from the request tenantId (`STATE_LEVEL_TENANT_ID_LENGTH` for central instance); `STATE_LEVEL_TENANT_ID` is no longer used
+- Structured logs with tenantId, correlationId and stage; clearer errors for missing `baseKeyPath` / `entityIdPath`
+- Null-safe `msgId` locale parsing and `directMapping` format functions
+- Startup fails fast when `DATA_CONFIG_URLS` or `FORMAT_CONFIG_URLS` is not set
+
 ## 1.2.3 - 2023-09-13
 Central Instance Library Integration
 
