@@ -76,6 +76,7 @@ public class MessageRepository {
             .collect(Collectors.toList());
     }
 
+
 	private void guardModuleAbsentRead(Tenant tenant, String locale) {
 		if (moduleAbsentMaxMessages <= 0) {
 			return;

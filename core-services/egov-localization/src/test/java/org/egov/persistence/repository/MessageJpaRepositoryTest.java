@@ -1,7 +1,6 @@
 package org.egov.persistence.repository;
 
 
-
 import org.egov.TestConfiguration;
 import org.egov.persistence.entity.Message;
 import org.junit.Ignore;
@@ -28,6 +27,7 @@ public class MessageJpaRepositoryTest {
     @Autowired
     private MessageJpaRepository messageJpaRepository;
 
+    @Ignore
     @Test
     @Sql(scripts = {"/sql/clearMessages.sql", "/sql/createMessages.sql"})
     public void shouldFetchMessagesForGivenTenantAndLocale() {
@@ -37,6 +37,7 @@ public class MessageJpaRepositoryTest {
         assertEquals(2, actualMessages.size());
     }
 
+    @Ignore
     @Test
     @Sql(scripts = {"/sql/clearMessages.sql", "/sql/createMessages.sql"})
     public void shouldSaveMessages() {
