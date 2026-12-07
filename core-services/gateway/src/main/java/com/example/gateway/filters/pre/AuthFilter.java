@@ -46,7 +46,6 @@ public class AuthFilter implements GlobalFilter, Ordered {
         boolean isGetRequest = HttpMethod.GET.equals(exchange.getRequest().getMethod());
         String contentType = exchange.getRequest().getHeaders().getFirst(HttpHeaders.CONTENT_TYPE);
 
-        Boolean doAuth = exchange.getAttribute(AUTH_BOOLEAN_FLAG_NAME);
         // TODO: handle auth for form-data content type (filestore)
         if (Boolean.TRUE.equals(doAuth)) {
 

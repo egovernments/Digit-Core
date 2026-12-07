@@ -41,7 +41,6 @@ public class RequestEnrichmentFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String contentType = exchange.getRequest().getHeaders().getFirst(HttpHeaders.CONTENT_TYPE);
-            return chain.filter(exchange);
         boolean isGetRequest = HttpMethod.GET.equals(exchange.getRequest().getMethod());
         // rebuild the request with the tracing headers so they actually reach downstream (a bare
         // getRequest().mutate() inside the body-rewrite is discarded by ModifyRequestBody)

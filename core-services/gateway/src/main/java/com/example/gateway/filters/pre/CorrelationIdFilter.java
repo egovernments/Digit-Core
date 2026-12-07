@@ -32,7 +32,6 @@ public class CorrelationIdFilter implements GlobalFilter, Ordered {
     private CorrelationIdFilterHelper correlationIdFilterHelper;
     private ApplicationProperties applicationProperties;
 
-    public CorrelationIdFilter(ModifyRequestBodyGatewayFilterFactory modifyRequestBodyGatewayFilter, CorrelationIdFilterHelper correlationIdFilterHelper,
     private final CommonUtils commonUtils;
 
     public CorrelationIdFilter(ModifyRequestBodyGatewayFilterFactory modifyRequestBodyGatewayFilter, CorrelationIdFilterHelper correlationIdFilterHelper, ApplicationProperties applicationProperties, CommonUtils commonUtils) {
