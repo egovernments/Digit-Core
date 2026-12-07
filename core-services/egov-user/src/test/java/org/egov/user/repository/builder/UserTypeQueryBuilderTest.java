@@ -105,6 +105,8 @@ public class UserTypeQueryBuilderTest {
         assertEquals("%Ravi%", values.get(values.size() - 1));
     }
 
+    // Bulk search (userNames / mobileNumbers) tests
+
     private UserTypeQueryBuilder builder;
 
     @Before
