@@ -41,4 +41,12 @@ RUN java -Xshare:dump \
 # Ensure the start script has correct line endings and is executable
 RUN dos2unix /opt/egov/start.sh && chmod +x /opt/egov/start.sh
 
+# Run as non-root: uid/gid 65532, the same nonroot uid as the distroless/Temurin images on master.
+# /opt/egov is owned by that user so the app can write to its working directory; the jar,
+# start script and CDS archive stay root-owned and read-only.
+RUN addgroup -S -g 65532 nonroot \
+ && adduser -S -D -H -u 65532 -G nonroot -h /opt/egov nonroot \
+ && chown 65532:65532 /opt/egov
+USER 65532:65532
+
 CMD ["/opt/egov/start.sh"]
