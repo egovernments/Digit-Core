@@ -209,7 +209,6 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
                         failed++;
                     }
                 }
-
             }
         }
 

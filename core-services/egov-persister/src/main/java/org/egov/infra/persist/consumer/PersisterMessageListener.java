@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 
-import lombok.extern.slf4j.Slf4j;
 import static org.egov.tracer.constants.TracerConstants.CORRELATION_ID_MDC;
 
 /**

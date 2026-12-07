@@ -47,7 +47,6 @@ public class PersisterBatchConsumerConfig {
     private KafkaProperties kafkaProperties;
 
     @Autowired
-
     private DefaultErrorHandler persisterErrorHandler;
 
     @Value("${persister.batch.size}")
