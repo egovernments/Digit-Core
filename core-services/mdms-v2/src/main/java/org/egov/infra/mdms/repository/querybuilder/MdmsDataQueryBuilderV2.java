@@ -10,6 +10,8 @@ import org.springframework.util.ObjectUtils;
 
 import java.util.*;
 
+import static org.egov.common.utils.MultiStateInstanceUtil.SCHEMA_REPLACE_STRING;
+
 @Component
 public class MdmsDataQueryBuilderV2 {
 
@@ -17,9 +19,9 @@ public class MdmsDataQueryBuilderV2 {
     private ApplicationConfig config;
 
     private static final String SEARCH_MDMS_DATA_QUERY = "SELECT data.id, data.tenantid, data.uniqueidentifier, data.schemacode, data.data, data.isactive, data.createdby, data.lastmodifiedby, data.createdtime, data.lastmodifiedtime" +
-            " FROM eg_mdms_data data ";
+            " FROM " + SCHEMA_REPLACE_STRING +".eg_mdms_data data ";
 
-    private static final String COUNT_MDMS_DATA_QUERY = "SELECT COUNT(*) FROM eg_mdms_data data ";
+    private static final String COUNT_MDMS_DATA_QUERY = "SELECT COUNT(*) FROM " + SCHEMA_REPLACE_STRING + ".eg_mdms_data data ";
 
     private static final String MDMS_DATA_QUERY_ORDER_BY_CLAUSE = " order by data.createdtime desc ";
 
