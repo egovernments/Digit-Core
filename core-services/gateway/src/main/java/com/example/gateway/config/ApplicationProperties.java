@@ -16,10 +16,10 @@ import java.util.List;
 public class ApplicationProperties {
 
     @Value("${egov.auth-service-host}")
-    private  String authServiceHost;
+    private String authServiceHost;
 
     @Value("${egov.auth-service-uri}")
-    private  String authUri;
+    private String authUri;
 
     @Value("${egov.auth-service-host}${egov.user.search.path}")
     private String userSearchURI;
@@ -33,11 +33,16 @@ public class ApplicationProperties {
     @Value("${egov.authorize.access.control.host}${egov.authorize.access.control.uri}")
     private String authorizationUrl;
 
+    // Propagate tenantId (MDC + downstream header) for tracing even on non-central-instance envs. Kill-switch.
+    @Value("${egov.gateway.tenant.propagation.enabled:true}")
+    private boolean tenantPropagationEnabled;
+
     private List<String> encryptedUrlSet;
 
     private List<String> openEndpointsWhitelist;
 
     private List<String> mixedModeEndpointsWhitelist;
+
     @Value("${egov.encrypted-endpoints-list}")
     public void setEncryptedUrlListValues(List<String> encryptedListFromProperties) {
         this.encryptedUrlSet = Collections.unmodifiableList(encryptedListFromProperties);
