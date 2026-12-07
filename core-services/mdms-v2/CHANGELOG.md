@@ -3,6 +3,15 @@
 # Changelog
 All notable changes to this module will be documented in this file.
 
+## 2.10.2 - 2026-12-07
+- Brought the central-instance changes (2.10.0, 2.10.1) to master, on top of master's 1.3.5 security upgrades and the count API
+- Count API resolves the tenant schema the same way as search (central instance)
+- Upgraded tracer to 2.9.3-SNAPSHOT (correlationId and tenantId carried on Kafka messages)
+
+## 2.10.1 - 2026-03-10
+- Upgraded tracer version to handle DataAccessException errors through `ExceptionAdvise`
+
+## 2.10.0 - 2025-05-09
 - Introduced tenant-specific topic for message publishing
 - Database schema resolution as per tenant id and central instance configuration
 - Added multi schema migration script

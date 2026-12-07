@@ -109,7 +109,13 @@ public class MdmsDataRepositoryImpl implements MdmsDataRepository {
     public Long countV2(MdmsCriteriaV2 mdmsCriteriaV2) {
         List<Object> preparedStmtList = new ArrayList<>();
         String query = mdmsDataQueryBuilderV2.getMdmsDataCountQuery(mdmsCriteriaV2, preparedStmtList);
-        log.info(query);
+        try {
+            // Replaced schema placeholder in the query with tenant specific schema name
+            query = multiStateInstanceUtil.replaceSchemaPlaceholder(query, mdmsCriteriaV2.getTenantId());
+        } catch (InvalidTenantIdException e) {
+            throw new CustomException(INVALID_TENANT_ID_ERR_CODE, e.getMessage());
+        }
+        log.info("Mdms Data count query: {}", query);
         return jdbcTemplate.queryForObject(query, preparedStmtList.toArray(), Long.class);
     }
 
