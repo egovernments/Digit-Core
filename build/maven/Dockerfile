@@ -11,11 +11,15 @@ COPY ${WORK_DIR}/src ./src
 RUN mvn -B -f /app/pom.xml package
 
 # ─────────────── RUNTIME STAGE ───────────────
-FROM gcr.io/distroless/java17-debian12:nonroot
+# Java4Shell (CVE-2026-114938): distroless java17 (JDK 17.0.18) is unpatched; pin patched Temurin JRE 17.0.21.1+2, keep non-root
+FROM eclipse-temurin:17.0.21.1_2-jre
 
 WORKDIR /opt/egov
 
 # Copy artifact from the build stage
 COPY --from=build /app/target/*.jar ./application.jar
+
+# Preserve the distroless nonroot uid (65532) dropped by the fuller Temurin base
+USER 65532:65532
 
 ENTRYPOINT ["java", "-jar", "application.jar"]
