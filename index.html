@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>CI Home</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAzMiAzMic+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSdnJyB4MT0nMCcgeTE9JzAnIHgyPScxJyB5Mj0nMSc+PHN0b3Agb2Zmc2V0PScwJyBzdG9wLWNvbG9yPScjMmY0YmQ4Jy8+PHN0b3Agb2Zmc2V0PScxJyBzdG9wLWNvbG9yPScjNmY4NmZmJy8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9JzMyJyBoZWlnaHQ9JzMyJyByeD0nOCcgZmlsbD0ndXJsKCNnKScvPjx0ZXh0IHg9JzE2JyB5PScyMicgZm9udC1mYW1pbHk9J3N5c3RlbS11aSxTZWdvZSBVSSxSb2JvdG8sc2Fucy1zZXJpZicgZm9udC1zaXplPScxMycgZm9udC13ZWlnaHQ9JzcwMCcgZmlsbD0nI2ZmZmZmZicgdGV4dC1hbmNob3I9J21pZGRsZSc+Q0k8L3RleHQ+PC9zdmc+">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  /* CI hub landing: a live status band + recent activity + a grid of tool cards; matches the Code Build dispatcher. */
+  :root{
+    --bg:#eef1f6; --surface:#ffffff; --surface-2:#eef1f6; --inset:#f6f8fb; --sunk:#eceff5;
+    --border:#e2e7ef; --border-strong:#cfd7e3;
+    --fg:#141b27; --muted:#556275; --faint:#8a94a4;
+    --accent:#2f4bd8; --accent-2:#5a73f0; --accent-weak:#e7ebfd; --accent-fg:#ffffff;
+    --ok:#15834b; --ok-bg:#e2f3e9; --warn:#9a6300; --warn-bg:#faeed2; --crit:#c8322f; --crit-bg:#fae3e2;
+    --grad:linear-gradient(135deg,#2f4bd8,#6f86ff);
+    --shadow:0 1px 2px rgba(20,30,50,.05), 0 8px 24px rgba(20,30,50,.07);
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --sans:"IBM Plex Sans",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    --r:14px; --r-sm:9px; --r-xs:6px;
+    color-scheme:light;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --bg:#0b0e14; --surface:#141922; --surface-2:#1b222e; --inset:#10151d; --sunk:#0d121a;
+    --border:#263040; --border-strong:#36435b;
+    --fg:#e7ecf3; --muted:#9aa6b8; --faint:#6b7889;
+    --accent:#6f86ff; --accent-2:#8ea0ff; --accent-weak:#1c2438; --accent-fg:#0b0e14;
+    --ok:#4ec488; --ok-bg:#13291f; --warn:#e0a52e; --warn-bg:#2e2410; --crit:#f0756f; --crit-bg:#2e1715;
+    --grad:linear-gradient(135deg,#3a57e6,#7d93ff);
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.4);
+    color-scheme:dark;
+  }}
+  :root[data-theme="dark"]{
+    --bg:#0b0e14; --surface:#141922; --surface-2:#1b222e; --inset:#10151d; --sunk:#0d121a;
+    --border:#263040; --border-strong:#36435b;
+    --fg:#e7ecf3; --muted:#9aa6b8; --faint:#6b7889;
+    --accent:#6f86ff; --accent-2:#8ea0ff; --accent-weak:#1c2438; --accent-fg:#0b0e14;
+    --ok:#4ec488; --ok-bg:#13291f; --warn:#e0a52e; --warn-bg:#2e2410; --crit:#f0756f; --crit-bg:#2e1715;
+    --grad:linear-gradient(135deg,#3a57e6,#7d93ff);
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.4);
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.5;
+    -webkit-font-smoothing:antialiased;letter-spacing:.1px;
+    padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+  h1,h2,h3{margin:0;text-wrap:balance;letter-spacing:-.3px}
+  a{color:inherit;text-decoration:none}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  button{font-family:inherit}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+  [hidden]{display:none!important}
+
+  .wrap{max-width:1080px;margin:0 auto;
+    padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
+
+  header{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--surface) 88%,transparent);
+    backdrop-filter:saturate(1.3) blur(10px);border-bottom:1px solid var(--border)}
+  body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:21;background:var(--surface)}
+  .bar{display:flex;align-items:center;gap:14px;padding-block:13px}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .glyph{width:34px;height:34px;border-radius:9px;flex:none;display:grid;place-items:center;
+    background:var(--grad);color:#fff;font-weight:700;font-size:13px;font-family:var(--mono);
+    box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 40%,transparent)}
+  .brand .nm{display:flex;flex-direction:column;min-width:0}
+  .brand b{font-weight:600;font-size:15px;line-height:1.1}
+  .brand .sub{color:var(--faint);font-size:12px;font-weight:500;font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .spacer{flex:1}
+  .flow{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);
+    background:var(--inset);border:1px solid var(--border);border-radius:999px;padding:5px 12px;white-space:nowrap}
+  .flow .b{font-family:var(--mono);font-size:11px} .flow .on{color:var(--accent);font-weight:600} .flow .ar{color:var(--faint)}
+  @media (max-width:760px){.flow{display:none}}
+  .iconbtn{width:34px;height:34px;flex:none;display:grid;place-items:center;border:1px solid var(--border-strong);
+    background:var(--surface);color:var(--muted);border-radius:9px;cursor:pointer}
+  .iconbtn:hover{background:var(--surface-2);color:var(--fg)}
+  .iconbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+  main{padding-block:34px 56px}
+  .hero{margin-bottom:24px}
+  .hero .eyebrow{font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--accent)}
+  .hero h1{font-size:32px;font-weight:700;margin-top:8px}
+  .hero p{color:var(--muted);font-size:15px;margin:10px 0 0;max-width:64ch}
+
+  .band{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:26px 0}
+  @media (max-width:760px){.band{grid-template-columns:1fr 1fr}}
+  .tile{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px 17px;box-shadow:var(--shadow);
+    display:flex;flex-direction:column;gap:7px;min-width:0;transition:border-color .14s ease,background-color .14s ease}
+  a.tile:hover{border-color:var(--border-strong);background:var(--surface-2)}
+  .tile .k{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  .tile .v{font-size:24px;font-weight:700;font-family:var(--mono);line-height:1}
+  .tile .v.crit{color:var(--crit)} .tile .v.ok{color:var(--ok)} .tile .v.warn{color:var(--warn)}
+  .tile .r{display:flex;align-items:center;gap:8px;min-width:0}
+  .tile .r .svc{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .foot{font-size:11.5px;color:var(--faint);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .dot.ok{background:var(--ok)} .dot.run{background:var(--accent)} .dot.fail{background:var(--crit)} .dot.block{background:var(--warn)} .dot.queue{background:var(--faint)}
+  .tile .v.sk{color:var(--faint);opacity:.6}
+
+  .split{display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start}
+  @media (max-width:860px){.split{grid-template-columns:1fr}}
+  .sectitle{font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:560px){.cards{grid-template-columns:1fr}}
+  .card{display:flex;flex-direction:column;gap:11px;background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r);padding:20px;position:relative;box-shadow:var(--shadow);
+    transition:border-color .14s ease, background-color .14s ease}
+  a.card:hover{border-color:var(--border-strong);background:var(--surface-2)}
+  .card.primary{grid-column:1 / -1;flex-direction:row;align-items:center;gap:18px;
+    background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface))}
+  .card.primary .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+  .ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--accent-weak);color:var(--accent)}
+  .ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .card.primary .ico{width:52px;height:52px;background:var(--grad);color:#fff;box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 35%,transparent)}
+  .card h2{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .card p{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+  .card .go{margin-top:auto;font-size:12.5px;font-weight:600;color:var(--accent);display:inline-flex;align-items:center;gap:5px}
+  .card.primary .go{margin-top:4px}
+  .card .ext{position:absolute;top:18px;right:18px;color:var(--faint)}
+  .card .ext svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .runbtn{flex:none;display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-fg);
+    border-radius:var(--r-sm);padding:11px 18px;font-size:13.5px;font-weight:600;box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 32%,transparent)}
+  .runbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  @media (max-width:560px){.card.primary{flex-direction:column;align-items:flex-start}.runbtn{width:100%;justify-content:center}}
+
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+  .panel .hd{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+  .panel .hd h2{font-size:14px;font-weight:600}
+  .panel .hd .tag{margin-left:auto;font-size:10px;color:var(--faint);font-weight:600;letter-spacing:.4px;text-transform:uppercase;font-family:var(--mono)}
+  .panel .bd{padding:4px 16px 10px}
+  .run-row{display:flex;align-items:center;gap:11px;padding:11px 0;border-top:1px solid var(--border)}
+  .run-row:first-child{border-top:0}
+  .run-row .meta{min-width:0;flex:1}
+  .run-row .svc{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .run-row .t{font-size:11px;color:var(--faint);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip{font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;padding:3px 8px;border-radius:999px;flex:none}
+  .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.run{background:var(--accent-weak);color:var(--accent)}
+  .chip.fail{background:var(--crit-bg);color:var(--crit)} .chip.block{background:var(--warn-bg);color:var(--warn)} .chip.queue{background:var(--sunk);color:var(--muted)}
+  .score{flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-size:11.5px;font-weight:700;font-family:var(--mono)}
+  .score.s-crit{background:var(--crit-bg);color:var(--crit)} .score.s-warn{background:var(--warn-bg);color:var(--warn)}
+  .score.s-acc{background:var(--accent-weak);color:var(--accent)} .score.s-ok{background:var(--ok-bg);color:var(--ok)}
+  .panel .all{display:block;text-align:center;padding:11px;font-size:12.5px;font-weight:600;color:var(--accent);border-top:1px solid var(--border)}
+  .panel .empty{padding:22px 16px;text-align:center;color:var(--faint);font-size:13px}
+
+  footer{color:var(--faint);font-size:12.5px;padding-bottom:40px}
+  footer .mono{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap"><div class="bar">
+    <div class="brand">
+      <div class="glyph" id="glyph">CI</div>
+      <div class="nm"><b>Continuous Integration</b><span class="sub" id="repoName">loading…</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="flow" title="Promotion flow" id="flow" hidden><span class="b">feature</span><span class="ar">&rarr;</span><span class="b on" id="flowSrc">develop</span><span class="ar">&rarr;</span><span class="b" id="flowDef">master</span></div>
+    <button class="iconbtn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
+      <svg id="themeIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+    </button>
+  </div></div>
+</header>
+
+<main><div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">Build &amp; Security</div>
+    <h1>Build and secure every service</h1>
+    <p>Dispatch an image build from any branch, watch runs live, and read the Trivy code and image scans per service. The default branch is gated: a CRITICAL finding blocks the push.</p>
+  </div>
+
+  <div class="band" id="band">
+    <a class="tile" href="./actions/">
+      <span class="k">Last build</span>
+      <div class="r"><span class="dot queue" id="lbDot"></span><span class="svc" id="lbSvc">&mdash;</span></div>
+      <span class="foot" id="lbFoot">loading&hellip;</span>
+    </a>
+    <a class="tile" href="./security/trivy/">
+      <span class="k">Builds blocked</span>
+      <span class="v sk" id="stBlocked">&bull;</span>
+      <span class="foot">critical findings gate the push</span>
+    </a>
+    <a class="tile" href="./security/trivy/">
+      <span class="k">Services scanned</span>
+      <span class="v sk" id="stScanned">&bull;</span>
+      <span class="foot">code + image, per build</span>
+    </a>
+    <a class="tile" href="./security/trivy/">
+      <span class="k">Clean services</span>
+      <span class="v sk" id="stClean">&bull;</span>
+      <span class="foot">score 9&ndash;10, zero findings</span>
+    </a>
+  </div>
+
+  <div class="split">
+    <div>
+      <h3 class="sectitle">Tools</h3>
+      <div class="cards">
+        <a class="card primary" href="./actions/">
+          <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-14 9z"/></svg></div>
+          <div class="body">
+            <h2>Code Build</h2>
+            <p>Pick a branch and a service, see exactly what gets built, and dispatch &mdash; no YAML. Runs the Trivy gate first.</p>
+            <span class="go">Open the dispatcher &rarr;</span>
+          </div>
+          <span class="runbtn"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-14 9z"/></svg>Run a build</span>
+        </a>
+
+        <a class="card" href="./security/trivy/">
+          <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/></svg></div>
+          <h2>Security</h2>
+          <p>Trivy code and image reports per service, with a severity-weighted score and per-build history.</p>
+          <span class="go">View the dashboard &rarr;</span>
+        </a>
+
+        <a class="card" id="cardActions" href="#" target="_blank" rel="noopener">
+          <span class="ext" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></span>
+          <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+          <h2>Workflow runs</h2>
+          <p>Every GitHub Actions run for this repository &mdash; Code Build, Setup, and the rest.</p>
+          <span class="go">Open the Actions tab &rarr;</span>
+        </a>
+
+        <a class="card" id="cardRepo" href="#" target="_blank" rel="noopener">
+          <span class="ext" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></span>
+          <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v5h5"/></svg></div>
+          <h2>Repository</h2>
+          <p>Source, build config, and the workflow definitions that power this CI.</p>
+          <span class="go">Open on GitHub &rarr;</span>
+        </a>
+      </div>
+    </div>
+
+    <div>
+      <h3 class="sectitle">Recent activity</h3>
+      <div class="panel">
+        <div class="hd"><h2>Latest scans</h2><span class="tag">live</span></div>
+        <div class="bd" id="runs"><div class="empty">Loading&hellip;</div></div>
+        <a class="all" href="./security/trivy/">Open the dashboard &rarr;</a>
+      </div>
+    </div>
+  </div>
+
+  <footer>Provisioned by <span class="mono">DIGIT-DevOps</span> reusable CI &middot; pages served from <span class="mono">gh-pages</span></footer>
+</div></main>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* repo context from the Pages URL (https://<owner>.github.io/<repo>/…) — generic across consumers. */
+var OWNER="", REPO="";
+(function(){
+  try{
+    var host=location.hostname, seg=location.pathname.split("/").filter(Boolean);
+    OWNER = host.endsWith(".github.io") ? host.slice(0,-".github.io".length) : "";
+    REPO = seg.length ? seg[0] : "";
+  }catch(e){}
+  if(OWNER && REPO){
+    $("repoName").textContent = OWNER+"/"+REPO;
+    var base="https://github.com/"+OWNER+"/"+REPO;
+    $("cardActions").href = base+"/actions";
+    $("cardRepo").href = base;
+    document.title = REPO+" · CI";
+    var ini = REPO.split(/[-_.\s]+/).filter(Boolean).map(function(w){return w[0];}).join("").slice(0,3).toUpperCase();
+    if(ini) $("glyph").textContent = ini;
+  }else{ $("repoName").textContent = "this repository"; }
+})();
+
+/* theme toggle (shared across CI pages; degrades if storage blocked). */
+(function(){
+  var root=document.documentElement, ic=$("themeIcon"), KEY="cb-theme";
+  var moon='<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
+  var sun='<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>';
+  function cur(){ return root.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"); }
+  function paint(){ ic.innerHTML = cur()==="dark" ? sun : moon; }
+  try{ var s=localStorage.getItem(KEY); if(s) root.setAttribute("data-theme",s); }catch(e){}
+  $("themeBtn").addEventListener("click",function(){ var n=cur()==="dark"?"light":"dark"; root.setAttribute("data-theme",n); try{localStorage.setItem(KEY,n);}catch(e){} paint(); });
+  paint();
+})();
+
+/* status map: dashboard status -> dot class + chip label (matches the Trivy dashboard wording). */
+var ST={
+  "code-failed":{c:"block",l:"code blocked"}, "image-failed":{c:"block",l:"image blocked"},
+  "build-failed":{c:"fail",l:"build failed"}, "image-pending":{c:"queue",l:"image pending"},
+  "complete":{c:"ok",l:"passed"}, "pending":{c:"queue",l:"pending"}
+};
+function stOf(s){ return ST[s] || {c:"queue",l:(s||"").replace(/-/g," ")||"pending"}; }
+function scoreClass(v){ return v<=2?"s-crit":v<=5?"s-warn":v<=8?"s-acc":"s-ok"; }
+function relTime(iso){
+  if(!iso) return "";
+  var t=Date.parse(iso); if(isNaN(t)) return "";
+  var d=Math.max(0,(Date.now()-t)/1000);
+  if(d<90) return "just now";
+  if(d<3600) return Math.round(d/60)+"m ago";
+  if(d<86400) return Math.round(d/3600)+"h ago";
+  return Math.round(d/86400)+"d ago";
+}
+
+/* live status band + recent activity from the Trivy dashboard's published summary. */
+(function(){
+  fetch("./security/trivy/data_services.json",{cache:"no-store"}).then(function(r){
+    if(!r.ok) throw 0; return r.json();
+  }).then(function(d){
+    var sv=(d&&d.services)||[];
+    if(!sv.length){ return degrade("No scans published yet."); }
+    var scanned=sv.length;
+    var blocked=sv.filter(function(s){return s.status==="code-failed"||s.status==="image-failed";}).length;
+    var clean=sv.filter(function(s){return (s.score||0)>=9;}).length;
+    setNum("stScanned",scanned,"");
+    setNum("stBlocked",blocked, blocked?"crit":"ok");
+    setNum("stClean",clean, clean?"ok":"");
+    // last build = most recently scanned
+    var last=sv.slice().sort(function(a,b){return Date.parse(b.scanned_at||0)-Date.parse(a.scanned_at||0);})[0];
+    if(last){
+      var st=stOf(last.status);
+      $("lbDot").className="dot "+st.c;
+      $("lbSvc").textContent=last.service;
+      $("lbFoot").textContent=(last.branch||"")+" · "+st.l+(last.scanned_at?(" · "+relTime(last.scanned_at)):"");
+    }
+    // recent activity = 5 most recently scanned
+    var recent=sv.slice().sort(function(a,b){return Date.parse(b.scanned_at||0)-Date.parse(a.scanned_at||0);}).slice(0,5);
+    $("runs").innerHTML=recent.map(function(s){
+      var st=stOf(s.status), sb=(s.score==null)?"":'<span class="score '+scoreClass(s.score)+'" title="security score">'+s.score+'</span>';
+      var href="./security/trivy/"+encodeURIComponent(s.service)+"/";
+      return '<a class="run-row" href="'+href+'" style="color:inherit"><span class="dot '+st.c+'"></span>'
+        +'<div class="meta"><div class="svc">'+esc(s.service)+'</div>'
+        +'<div class="t">'+esc(s.branch||"")+' · '+esc(relTime(s.scanned_at))+'</div></div>'
+        +'<span class="chip '+st.c+'">'+esc(st.l)+'</span>'+sb+'</a>';
+    }).join("");
+    // Promotion-flow hint is shown only when a develop branch is actually in use (generic across repos).
+    $("flow").hidden = !sv.some(function(s){return s.branch==="develop";});
+  }).catch(function(){ degrade("Scan summary unavailable."); });
+
+  function setNum(id,n,cls){ var el=$(id); el.textContent=n; el.className="v"+(cls?(" "+cls):""); }
+  function degrade(msg){
+    // No published summary yet: keep the page useful, drop the live widgets.
+    $("band").hidden=true;
+    $("runs").innerHTML='<div class="empty">'+esc(msg)+'<br>Run a build to populate the dashboard.</div>';
+  }
+})();
+</script>
+</body>
+</html>
