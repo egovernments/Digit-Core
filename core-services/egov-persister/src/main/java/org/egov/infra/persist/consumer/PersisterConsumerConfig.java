@@ -199,7 +199,8 @@ public class PersisterConsumerConfig {
 
     /** Resume consumption on the LIVE container. Idempotent. */
     public boolean resumeContainer(){
-        if (listenerContainer == null || !listenerContainer.isContainerPaused()) {
+        // check the pause request, not the applied state: a pause still pending would be applied on the next rebalance and never lifted
+        if (listenerContainer == null || !listenerContainer.isPauseRequested()) {
             return false;
         }
         listenerContainer.resume();
