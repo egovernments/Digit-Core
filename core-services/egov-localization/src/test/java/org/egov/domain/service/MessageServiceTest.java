@@ -422,7 +422,7 @@ public class MessageServiceTest {
         final Tenant tenant = new Tenant(TENANT_ID);
         final AuthenticatedUser user = new AuthenticatedUser(1L);
 
-        messageService.create(tenant, modelMessages,MODULE, user);
+        messageService.create(tenant, modelMessages, user);
 
         verify(messageRepository).save(modelMessages, user);
     }
@@ -433,10 +433,10 @@ public class MessageServiceTest {
         final Tenant tenant = new Tenant(TENANT_ID);
         final AuthenticatedUser user = new AuthenticatedUser(1L);
 
-        messageService.create(tenant, modelMessages,MODULE, user);
+        messageService.create(tenant, modelMessages, user);
 
-        verify(messageCacheRepository, times(1)).bustCacheEntry(MR_IN, tenant, MODULE);
-        verify(messageCacheRepository, times(1)).bustCacheEntry(ENGLISH_INDIA, tenant,MODULE);
+        verify(messageCacheRepository, times(1)).bustCacheEntry(MR_IN, tenant, "module");
+        verify(messageCacheRepository, times(1)).bustCacheEntry(ENGLISH_INDIA, tenant, "module");
     }
 
     @Test
@@ -502,7 +502,7 @@ public class MessageServiceTest {
 
         messageService.updateMessagesForModule(tenant, modelMessages, user);
 
-    verify(messageCacheRepository, times(1)).bustCacheEntry(MR_IN, tenant,MODULE);
+    verify(messageCacheRepository, times(1)).bustCacheEntry(MR_IN, tenant, module);
     }
 
     @Test
@@ -564,9 +564,11 @@ public class MessageServiceTest {
         messageService.delete(messageIdentities);
 
         verify(messageCacheRepository, times(1))
-            .bustCacheEntry(MR_IN, new Tenant("tenant1"), MODULE);
+            .bustCacheEntry(MR_IN, new Tenant("tenant1"), "module1");
         verify(messageCacheRepository, times(1))
-            .bustCacheEntry(ENGLISH_INDIA, new Tenant("tenant2"),MODULE);
+            .bustCacheEntry(ENGLISH_INDIA, new Tenant("tenant1"), "module2");
+        verify(messageCacheRepository, times(1))
+            .bustCacheEntry(ENGLISH_INDIA, new Tenant("tenant2"), "module3");
     }
 
 

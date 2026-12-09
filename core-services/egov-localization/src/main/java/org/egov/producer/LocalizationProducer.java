@@ -78,18 +78,15 @@ public class LocalizationProducer {
 		}
 		String key = event.getPartitionKey();
 		int size = event.getMessages() == null ? 0 : event.getMessages().size();
+		long start = System.currentTimeMillis();
+		// After this the caller writes directly, so the consumer must not apply the record any more.
+		event.setDeadlineMs(start + replyTimeoutMs);
 		ProducerRecord<String, Object> record = new ProducerRecord<>(upsertTopic, null, key, event);
 		record.headers().add(KafkaHeaders.REPLY_TOPIC, replyTopic.getBytes(StandardCharsets.UTF_8));
-		long start = System.currentTimeMillis();
+		String reply;
 		try {
 			RequestReplyFuture<String, Object, String> future = replyingKafkaTemplate.sendAndReceive(record);
-			String reply = unquote(future.get(replyTimeoutMs, TimeUnit.MILLISECONDS).value());
-			if (reply == null || !reply.startsWith("OK")) {
-				throw new IllegalStateException("Localisation upsert was not applied: " + reply);
-			}
-			degradedUntil = 0L; // healthy again
-			log.info("Localisation upsert COMMITTED: key={} messages={} in {}ms", key, size,
-					System.currentTimeMillis() - start);
+			reply = unquote(future.get(replyTimeoutMs, TimeUnit.MILLISECONDS).value());
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Interrupted awaiting localisation upsert commit", e);
@@ -98,6 +95,13 @@ public class LocalizationProducer {
 			throw new IllegalStateException(
 					"Localisation upsert not confirmed within " + replyTimeoutMs + "ms (key=" + key + ")", e);
 		}
+		if (reply == null || !reply.startsWith("OK")) {
+			// The consumer answered, so the queue is healthy and only this record failed: do not degrade.
+			throw new IllegalStateException("Localisation upsert was not applied: " + reply);
+		}
+		degradedUntil = 0L; // healthy again
+		log.info("Localisation upsert COMMITTED: key={} messages={} in {}ms", key, size,
+				System.currentTimeMillis() - start);
 	}
 
 	/** Replies are JSON-serialised by the producer factory, so a String arrives quoted. */

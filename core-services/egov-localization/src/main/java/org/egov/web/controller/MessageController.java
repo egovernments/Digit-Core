@@ -29,14 +29,15 @@ public class MessageController {
 	private MessageService messageService;
 
 	/**
-	 * Routes _upsert through the single-threaded consumer. ON by default: it fixes the
+	 * Routes _upsert through the single-threaded consumer. OFF by default (direct write);
+	 * HCM turns it on with LOCALIZATION_UPSERT_ASYNC_ENABLED=true. It fixes the
 	 * 23505 race where concurrent upserts of the same key both insert and the loser's whole
 	 * chunk is rejected with a 400.
 	 *
 	 * <p>A 200 still means COMMITTED - the request is held open until the consumer confirms
 	 * - so callers that read their own writes back are not racing it.
 	 */
-	@Value("${localization.upsert.async.enabled:true}")
+	@Value("${localization.upsert.async.enabled:false}")
 	private boolean asyncUpsertEnabled;
 
 	@Autowired(required = false)
@@ -123,8 +124,7 @@ public class MessageController {
 			throw new InvalidMessageRequest(bindingResult.getFieldErrors());
 
 		final List<org.egov.domain.model.Message> messages = messageRequest.toDomainMessages();
-        final String module  = messageRequest.getTenantId();
-		messageService.create(messageRequest.getTenant(), messages, module,  messageRequest.getAuthenticatedUser());
+		messageService.create(messageRequest.getTenant(), messages, messageRequest.getAuthenticatedUser());
 		return createResponse(messages);
 	}
 
