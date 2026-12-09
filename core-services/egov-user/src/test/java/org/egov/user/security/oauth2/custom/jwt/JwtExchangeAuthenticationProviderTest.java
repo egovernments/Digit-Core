@@ -208,6 +208,43 @@ public class JwtExchangeAuthenticationProviderTest {
         }
 
         @Test
+        public void testAuthenticate_ExistingUser_RolesChanged_UpdatesFromDecryptedUser() {
+                String token = "jwt-token";
+                JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("iss", "issuer");
+                claims.put("sub", "subject");
+                claims.put("tenantId", TENANT_PB);
+                claims.put("userType", "EMPLOYEE");
+                claims.put("name", "John Doe");
+                claims.put("email", "john@example.com");
+                claims.put("preferred_username", "john@example.com");
+
+                OidcValidatedJwt jwt = oidcJwt(claims, token);
+
+                // the lookup returns the row as stored, i.e. encrypted
+                User storedUser = User.builder().uuid("uuid").type(UserType.EMPLOYEE).active(true)
+                                .tenantId(TENANT_PB).pan("enc|pan").altContactNumber("enc|alt")
+                                .roles(Collections.emptySet()).build();
+                User decryptedUser = storedUser.toBuilder().pan("ABCDE1234F").altContactNumber("9999999999").build();
+
+                when(jwtValidationService.validate(anyString(), anyString())).thenReturn(jwt);
+                when(userService.getUniqueUser(anyString(), anyString(), anyString(), any())).thenReturn(storedUser);
+                when(encryptionDecryptionUtil.decryptObject(any(User.class), eq("UserSelf"), eq(User.class), any(RequestInfo.class)))
+                                .thenReturn(decryptedUser);
+
+                authenticationProvider.authenticate(authenticationToken);
+
+                // the update path encrypts again, so it must get plain values, not the stored cipher text
+                ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+                verify(ssoUserPersistenceService).updateUserAndUpsertIdpDetails(userCaptor.capture(), any(UserIdpDetails.class), eq(TENANT_PB), any(RequestInfo.class));
+                assertEquals("ABCDE1234F", userCaptor.getValue().getPan());
+                assertEquals("9999999999", userCaptor.getValue().getAltContactNumber());
+        }
+
+        @Test
         public void testAuthenticate_NewUserCreation() {
                 String token = "jwt-token";
                 JwtExchangeAuthenticationToken authenticationToken =
