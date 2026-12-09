@@ -35,7 +35,11 @@ public class RbacPreCheckFilter implements GlobalFilter, Ordered {
 
         String endPointPath = exchange.getRequest().getPath().value();
 
-        if (applicationProperties.getOpenEndpointsWhitelist().contains(endPointPath) || applicationProperties.getMixedModeEndpointsWhitelist().contains(endPointPath)) {
+        // AuthPreCheckFilter sets the auth flag FALSE for a mixed-mode call without a token; with a token it is TRUE and the role check runs
+        boolean isMixedModeWithoutToken = applicationProperties.getMixedModeEndpointsWhitelist().contains(endPointPath)
+                && Boolean.FALSE.equals(exchange.getAttribute(AUTH_BOOLEAN_FLAG_NAME));
+
+        if (applicationProperties.getOpenEndpointsWhitelist().contains(endPointPath) || isMixedModeWithoutToken) {
             exchange.getAttributes().put(RBAC_BOOLEAN_FLAG_NAME, false);
             log.info(SKIP_RBAC, endPointPath);
         } else {
