@@ -11,6 +11,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,6 +22,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -87,7 +90,7 @@ class PersisterBatchListnerRecordIsolationTest {
             if (joined.contains("dup")) {
                 throw dbError("23505"); // unique_violation
             }
-            return null;
+            return Collections.emptyMap(); // nothing left out as unbuildable
         }).when(persistService).persist(anyString(), anyList());
     }
 
@@ -135,12 +138,97 @@ class PersisterBatchListnerRecordIsolationTest {
             if (joined.contains("bad")) {
                 throw dbError("23502");
             }
-            return null;
+            return Collections.emptyMap(); // nothing left out as unbuildable
         }).when(persistService).persist(anyString(), anyList());
 
         assertThrows(TransientPersistException.class,
                 () -> listener.onMessage(poll("[{\"id\":\"slow\"},{\"id\":\"bad\"}]")));
 
         verify(kafkaTemplate, never()).send(eq(DLQ), any());
+    }
+
+    private static List<ConsumerRecord<String, Object>> poll(String... values) {
+        List<ConsumerRecord<String, Object>> records = new ArrayList<>();
+        for (String value : values) {
+            records.add(new ConsumerRecord<>(TOPIC, 0, 0L, "key", value));
+        }
+        return records;
+    }
+
+    private static Map<String, Exception> unbuildable(String message, String reason) {
+        Map<String, Exception> left = new LinkedHashMap<>();
+        left.put(message, new IllegalStateException(reason));
+        return left;
+    }
+
+    /** The audit event carries the persisted messages, so it must not list a dead-lettered one. */
+    private static boolean auditHasOnly(Object payload, String message) {
+        return ((Map<?, ?>) payload).get("value").equals(Collections.singletonList(message));
+    }
+
+    @Test
+    void unbuildableMessageIsDeadLetteredAndTheRestOfTheBatchIsPersisted() {
+        when(persistService.persist(TOPIC, java.util.Arrays.asList("{\"id\":\"g1\"}", "{\"id\":\"bad\"}")))
+                .thenReturn(unbuildable("{\"id\":\"bad\"}", "cannot build rows"));
+
+        listener.onMessage(poll("{\"id\":\"g1\"}", "{\"id\":\"bad\"}"));
+
+        // dead letter: same topic and format as a failed record, with the cause
+        verify(kafkaTemplate).send(eq(DLQ), argThat(payload ->
+                TOPIC.equals(((Map<?, ?>) payload).get("source"))
+                        && "{\"id\":\"bad\"}".equals(((Map<?, ?>) payload).get("body"))
+                        && "cannot build rows".equals(((Map<?, ?>) payload).get("message"))));
+        verify(kafkaTemplate, times(1)).send(eq(DLQ), any());
+        // the batch was written once, not retried per record, and only the saved message is audited
+        verify(persistService, times(1)).persist(anyString(), anyList());
+        verify(kafkaTemplate).send(eq("process-audit-records"), argThat(payload -> auditHasOnly(payload, "{\"id\":\"g1\"}")));
+    }
+
+    @Test
+    void nothingIsDeadLetteredWhenEveryRowCanBeBuilt() {
+        when(persistService.persist(anyString(), anyList())).thenReturn(Collections.emptyMap());
+
+        listener.onMessage(poll("{\"id\":\"g1\"}", "{\"id\":\"g2\"}"));
+
+        verify(kafkaTemplate, never()).send(eq(DLQ), any());
+    }
+
+    @Test
+    void unbuildableMessageIsDeadLetteredOnceWhenTheBatchWriteFailsAndFallsBackPerMessage() {
+        String good = "{\"id\":\"g1\"}";
+        String bad = "{\"id\":\"bad\"}";
+        when(persistService.persist(TOPIC, java.util.Arrays.asList(good, bad))).thenThrow(dbError("23502"));
+        when(persistService.persist(TOPIC, Collections.singletonList(good))).thenReturn(Collections.emptyMap());
+        when(persistService.persist(TOPIC, Collections.singletonList(bad))).thenReturn(unbuildable(bad, "cannot build rows"));
+
+        listener.onMessage(poll(good, bad));
+
+        verify(kafkaTemplate, times(1)).send(eq(DLQ), argThat(payload -> bad.equals(((Map<?, ?>) payload).get("body"))));
+        verify(kafkaTemplate).send(eq("process-audit-records"), argThat(payload -> auditHasOnly(payload, good)));
+    }
+
+    @Test
+    void unbuildableRecordInsideBulkMessageIsDeadLetteredAlone() {
+        String message = "[{\"id\":\"g1\"},{\"id\":\"bad\"},{\"id\":\"g2\"}]";
+        String bad = "[{\"id\":\"bad\"}]";
+        when(persistService.persist(TOPIC, Collections.singletonList(message))).thenThrow(dbError("23502"));
+        when(persistService.persist(TOPIC, Collections.singletonList("[{\"id\":\"g1\"}]"))).thenReturn(Collections.emptyMap());
+        when(persistService.persist(TOPIC, Collections.singletonList("[{\"id\":\"g2\"}]"))).thenReturn(Collections.emptyMap());
+        when(persistService.persist(TOPIC, Collections.singletonList(bad))).thenReturn(unbuildable(bad, "cannot build rows"));
+
+        listener.onMessage(poll(message));
+
+        verify(kafkaTemplate, times(1)).send(eq(DLQ), argThat(payload -> bad.equals(((Map<?, ?>) payload).get("body"))));
+    }
+
+    @Test
+    void failedDeadLetterPublishOfAnUnbuildableMessageIsNotTreatedAsADbFailure() {
+        when(persistService.persist(anyString(), anyList())).thenReturn(unbuildable("{\"id\":\"bad\"}", "cannot build rows"));
+        doThrow(new RuntimeException("broker down")).when(kafkaTemplate).send(eq(DLQ), any());
+
+        // surfaced so the offset is not committed and the poll is redelivered; no per-record re-persist
+        assertThrows(IllegalStateException.class, () -> listener.onMessage(poll("{\"id\":\"g1\"}", "{\"id\":\"bad\"}")));
+
+        verify(persistService, times(1)).persist(anyString(), anyList());
     }
 }

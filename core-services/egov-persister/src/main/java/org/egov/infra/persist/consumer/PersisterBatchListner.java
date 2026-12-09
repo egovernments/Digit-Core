@@ -154,10 +154,13 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
 
         List<String> persisted;
         int failed;
+        Map<String, Exception> unbuildable = Collections.emptyMap();
         try {
-            persistService.persist(topic, messages);
-            persisted = messages;
-            failed = 0;
+            Map<String, Exception> notBuilt = persistService.persist(topic, messages);
+            unbuildable = notBuilt;
+            persisted = new ArrayList<>(messages);
+            persisted.removeIf(notBuilt::containsKey);
+            failed = notBuilt.size();
         } catch (Exception e) {
             if (DbExceptionClassifier.classify(e) == DbExceptionClassifier.Kind.TRANSIENT) {
                 // DB/infra down: the whole batch is good, so don't dead-letter/park it. Rethrow so the
@@ -170,9 +173,9 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
             persisted = new ArrayList<>();
             failed = 0;
             for (String message : messages) {
+                Map<String, Exception> messageUnbuildable;
                 try {
-                    persistService.persist(topic, Collections.singletonList(message));
-                    persisted.add(message);
+                    messageUnbuildable = persistService.persist(topic, Collections.singletonList(message));
                 } catch (Exception ex) {
                     DbExceptionClassifier.Kind kind = DbExceptionClassifier.classify(ex);
                     if (kind == DbExceptionClassifier.Kind.TRANSIENT) {
@@ -187,9 +190,9 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
                     List<String> records = RecordSplitter.split(message);
                     if (records != null) {
                         for (String record : records) {
+                            Map<String, Exception> recordUnbuildable;
                             try {
-                                persistService.persist(topic, Collections.singletonList(record));
-                                persisted.add(record);
+                                recordUnbuildable = persistService.persist(topic, Collections.singletonList(record));
                             } catch (Exception rex) {
                                 DbExceptionClassifier.Kind recordKind = DbExceptionClassifier.classify(rex);
                                 if (recordKind == DbExceptionClassifier.Kind.BENIGN) {
@@ -200,6 +203,12 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
                                     sendToDlq(topic, record, 0, rex); // only the offending record
                                     failed++;
                                 }
+                                continue;
+                            }
+                            if (deadLetterIfUnbuildable(topic, record, recordUnbuildable)) {
+                                failed++;
+                            } else {
+                                persisted.add(record);
                             }
                         }
                     } else if (kind == DbExceptionClassifier.Kind.BENIGN) {
@@ -208,8 +217,19 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
                         sendToDlq(topic, message, 0, ex); // unsplittable payload: message-level isolation
                         failed++;
                     }
+                    continue;
+                }
+                if (deadLetterIfUnbuildable(topic, message, messageUnbuildable)) {
+                    failed++;
+                } else {
+                    persisted.add(message);
                 }
             }
+        }
+
+        // Fast path: park the messages whose rows could not be built, now that the rest is committed.
+        for (Map.Entry<String, Exception> entry : unbuildable.entrySet()) {
+            sendToDlq(topic, entry.getKey(), 0, entry.getValue());
         }
 
         if (!persisted.isEmpty()) {
@@ -217,6 +237,16 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
         }
         log.debug("Topic {}: persisted {}, dead-lettered {}", topic, persisted.size(), failed);
         return new int[]{persisted.size(), failed};
+    }
+
+    /** Dead-letters the message if the service left it out because its rows could not be built. */
+    private boolean deadLetterIfUnbuildable(String topic, String message, Map<String, Exception> unbuildable) {
+        Exception cause = unbuildable.get(message);
+        if (cause == null) {
+            return false;
+        }
+        sendToDlq(topic, message, 0, cause);
+        return true;
     }
 
     /** Best-effort audit AFTER a committed persist; its failure must never dead-letter committed records. */
