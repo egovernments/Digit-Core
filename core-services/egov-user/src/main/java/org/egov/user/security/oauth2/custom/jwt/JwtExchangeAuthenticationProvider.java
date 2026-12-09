@@ -308,6 +308,11 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         User user = userService.getUniqueUser(jwt.getIssuer(), jwt.getExternalUserId(), tenantId,
                 UserType.fromValue(jwt.getUserType()));
         RequestInfo requestInfo = getRequestInfo(user);
+        // the lookup returns the stored (encrypted) row; decrypt once so the update below does not encrypt it again
+        User decrypted = encryptionDecryptionUtil.decryptObject(user, "UserSelf", User.class, requestInfo);
+        if (decrypted != null) {
+            user = decrypted;
+        }
 
         User userForUpdate = createUserForSsoUpdate(user, jwt);
         applyMfaDetailsToUser(userForUpdate, mfaDetails);
@@ -316,14 +321,11 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
         UserIdpDetails idpDetails = buildIdpDetails(userForUpdate, jwt);
 
-        User originalUser = user;
         if (rolesChanged(user.getRoles(), userForUpdate.getRoles())) {
             user = ssoUserPersistenceService.updateUserAndUpsertIdpDetails(
                     userForUpdate, idpDetails, tenantId, requestInfo);
         } else {
             ssoUserPersistenceService.upsertIdpDetailsOnly(idpDetails, tenantId);
-            User decrypted = encryptionDecryptionUtil.decryptObject(user, "UserSelf", User.class, requestInfo);
-            user = decrypted != null ? decrypted : originalUser;
         }
 
         return new UserAndRequestInfo(user, requestInfo);
