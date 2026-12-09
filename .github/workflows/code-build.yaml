@@ -1,0 +1,477 @@
+# Code Build — provisioned by DIGIT-DevOps reusable-setup; do not edit the
+# branch / service option lists by hand — "Build — Setup" (sync mode) keeps them
+# current (service list from build-config.yml, branch list from live branches).
+# This workflow lives only on the default branch; pick the branch to build with
+# "Build from Branch" (leave GitHub's "Use workflow from" on the default branch).
+# Delegates the build (+ Trivy) to the central engine in DIGIT-DevOps.
+name: Build — Code
+run-name: Build — Code · ${{ (inputs.all_services && 'all services') || inputs.service }} (${{ inputs.build_branch }})
+on:
+  workflow_dispatch:
+    inputs:
+      build_branch:
+        description: "Build from Branch — pick the branch whose code is built"
+        required: true
+        type: choice
+        default: master
+        options:
+          - master
+          - develop
+          - "2.12"
+          - "2.8"
+          - 2.9-LTS
+          - 2.9-LTS-DataAccessException-Handler
+          - 2.9-LTS-IDgen-mdmsDatacache
+          - 2.9-LTS-IDgen-mdmsDatacache-java4shell
+          - 2.9-LTS-internal-gateway
+          - 2.9-LTS-merge
+          - 2.9-LTS-persister-changes
+          - 2.9-LTS-persister-changes-2
+          - 2.9.0-data-access-error
+          - 2.9.2-malware-detection
+          - 2.9.2-malware-detection-master
+          - 2.9.4-malware-detection-master
+          - APM-access-control-test
+          - APM-server-test
+          - Added-build-config-for-MDMS-v2
+          - DIGIT-2.9-LTS-audit
+          - DIGIT-2.9-LTS-multiarch
+          - DIGIT-support-patch-1
+          - DIGIT-support-patch-2
+          - DIGIT-support-patch-3
+          - DIGIT-support-patch-4
+          - DIGIT-support-patch-5
+          - DIGIT-support-patch-6
+          - DIGIT-test-automation
+          - DPG-1724
+          - DPG-1724-core-libraries
+          - DPG-1724-hooks
+          - DPG-1941-pdf-producer-issue
+          - ETHOPIA
+          - ETHOPIA-1
+          - ETHOPIA-LTS
+          - EmployeeValidator.java
+          - HCMPRE-1437-base-docker-upgrade
+          - HCMPRE-1437-base-docker-upgrade-f2da0a7
+          - HCMPRE-1437-central-instance
+          - HCMPRE-1437-central-instance-1248cc5
+          - HCMPRE-1437-central-instance-mdms-2
+          - HCMPRE-1437-central-instance-pdf
+          - HCMPRE-1437-central-instance-pdf-7b3064f
+          - HCMPRE-1437-feature-sso-impl-multitenant
+          - HCMPRE-1437-feature-sso-impl-multitenant-8868228
+          - HCMPRE-1437-redis-localization-key
+          - HCMPRE-1870-Latesttracer
+          - HCMPRE-2023-correlationIdFix
+          - HCMPRE-2023-corrfix-tenantId
+          - HCMPRE-2023-corrfix-tenantId-java4shell
+          - HCMPRE-2023-tracer-kafkaCorrFix
+          - HCMPRE-2655-Single-instance-multi-tenant
+          - HCMPRE-2741-encryption
+          - HCMPRE-2741-mdms
+          - HCMPRE-2741-otp
+          - HCMPRE-2741-user
+          - HCMPRE-3432-MASTER-USER-DEACTIVATION-FIX
+          - HCMPRE-4546-master-malware-vapt-fix
+          - HDDF-2588
+          - HDDF-2588-impl
+          - HDDF-5066-single-user-login
+          - HLM-2829
+          - IRP
+          - JithendarKumar-eGov-patch-1
+          - MDMS-v2-2.9LTS
+          - MDMS_HOTFIX_FILTER_MAX_SIZE_INCREASE
+          - Optional-padding-zeroz-idgen
+          - PFM-3778-CORE-1
+          - PFM-4305
+          - PFM-4305-1
+          - PFM-4305-2
+          - PFM-4456-UI
+          - PFM-4456-UI-2
+          - PFM-4795
+          - PFM-4931
+          - PFM-5666-AddingMdms-v2-getApi
+          - PFM-5666GetApiFix
+          - PFM-6071
+          - RA-mapping-error-logger
+          - README-update
+          - Rishabh-egov-patch-1
+          - Rishabh-egov-patch-2
+          - SriPadma8997-egov-patch-1
+          - SriPadma8997-egov-patch-2
+          - Support_for_string_before_$
+          - TERMS
+          - UCEM-762-inboxPsqlVersionUpgrade
+          - UI/ux-audit
+          - UM-6306
+          - UM-6399-pdf
+          - UM-6436
+          - Update-Localisation
+          - aaradhya-dristi-pdf
+          - aaradhya-keycloak-registartion
+          - abac-changes
+          - abortion-changes-3.0
+          - abortion-changes-3.0-1
+          - add-billing-flyway
+          - add-mobile-number-prefix
+          - add-services-to-workflow
+          - add-well-known
+          - added-elastic-apm-agent
+          - added-pat
+          - added-workflow-dispatch
+          - apm-url
+          - apportion-3.0
+          - audit-changes
+          - audit-details-extractSanitizedFieldNameFromJsonPath
+          - audit-fixes-+-bulk-upload-finish
+          - audit-heatlh
+          - audit-service-lts
+          - audit-service-overridden-field-name-fix
+          - autocomplete-parallel-workflows
+          - base-docker-upgrade
+          - base-docker-upgrade-request-validation
+          - base-docker-upgrade-userDeactivate-fix
+          - base-docker-upgrade-vapt-fixes
+          - base-ui
+          - bcrypt-HDDF-5066-single-user-login
+          - billing-central-fix
+          - billing-centralinstance-fix
+          - birth-lts-demo-build-config
+          - birth-postman-collection-2.9
+          - birth-registartion-demo
+          - birth-service-update
+          - block-gateway-ip
+          - boundary-2.9-lts
+          - boundary-hierarchy-def-modified
+          - boundary-hierarchy-def-modified-2.9-lts
+          - boundary-migration-LTS
+          - boundary-migration-res-error-fix
+          - boundary-migration-service
+          - boundary-relationship-performance-enhancement
+          - boundary-relationships
+          - boundary-service-all
+          - boundary-service-build-config
+          - boundary-service-merged
+          - boundary-service-merged-migrate
+          - boundary-service-migrate
+          - boundary-service-poc
+          - boundary-service-spatial-all
+          - boundary-service-spatial-poc
+          - boundary-service-v2
+          - boundary-service-v2-geometry-validation
+          - boundary-spring-boot-validation-fix
+          - breadcrumb+loc-fixes
+          - breadcrumb-update
+          - btr-service-api-sepcs-update
+          - bug-fixes-nipun
+          - bug-fixes-workbench
+          - build-config-tenant-migration
+          - build-config-update-birth
+          - build-issue
+          - build-issues
+          - build-multiarch-images
+          - bulk-upload-feature
+          - bulk-upload-revamp
+          - bulk-upload-update
+          - business-service-fix-2.9
+          - c4gt-experimental-branch
+          - central-instance
+          - central-instance-DockerfileUpdate
+          - central-instance-access-control
+          - central-instance-bulk-user-upgrade
+          - central-instance-mdms
+          - central-instance-mdms-2
+          - central-instance-mdms-2-request-validation
+          - central-instance-pdf
+          - central-instance-pdf-fix
+          - central-instance-pdf-tenant
+          - central-instance-request-validation
+          - central-instance-switch-device-changes
+          - central-instance-switch-device-changes-bulk
+          - central-instance-switch-device-changes-bulk-ekfrazo
+          - central-instance-tracerNew
+          - central-instance-user-enc-changes
+          - central-instance-workflow-cache
+          - change-scorecard-branch
+          - changelog-2.9.1-indexer
+          - chore/accesscontrol-version
+          - chore/codeowner-update
+          - chore/idgen-sequence-name-validation
+          - client-library
+          - client-library-13
+          - client-library-2
+          - client-library-3
+          - client-library-4
+          - client-library-5
+          - client-library-change-10
+          - client-library-change-11
+          - client-library-change-12
+          - client-library-change-9
+          - client-library-changes-5
+          - client-library-changes-6
+          - client-library-changes-7
+          - client-library-changes-8
+          - code-of-conduct
+          - codeQL-hook
+          - codegen-2.0
+          - codegen-fix
+      all_services:
+        description: "Build ALL services from build-config.yml (ignores the Service pick)"
+        required: false
+        type: boolean
+        default: false
+      service:
+        description: "Service image to build (from build-config.yml) — ignored when All services is on"
+        required: false
+        type: choice
+        options:
+          - audit-service
+          - billing-service
+          - boundary-service
+          - chatbot
+          - collection-services
+          - dashboard-analytics
+          - dashboard-ingest
+          - default-data-handler
+          - digit-client
+          - digit-models
+          - digit-ui
+          - egf-instrument
+          - egf-master
+          - egov-accesscontrol
+          - egov-apportion-service
+          - egov-birth-service
+          - egov-common-masters
+          - egov-data-uploader
+          - egov-document-uploader
+          - egov-enc-service
+          - egov-filestore
+          - egov-hrms
+          - egov-idgen
+          - egov-indexer
+          - egov-localization
+          - egov-location
+          - egov-mdms-service
+          - egov-notification-mail
+          - egov-notification-sms
+          - egov-otp
+          - egov-persister
+          - egov-pg-service
+          - egov-searcher
+          - egov-survey-services
+          - egov-telemetry
+          - egov-telemetry-batch-process
+          - egov-telemetry-kafka-streams
+          - egov-url-shortening
+          - egov-user
+          - egov-user-chatbot
+          - egov-user-event
+          - egov-workflow-v2
+          - enc-client
+          - finance-collections-voucher-consumer
+          - gateway
+          - gateway-kubernetes-discovery
+          - im-services-analytics
+          - inbox
+          - internal-gateway
+          - internal-gateway-scg
+          - keycloak
+          - mailbot
+          - mdms-client
+          - mdms-v2
+          - national-dashboard-ingest
+          - national-dashboard-kafka-pipeline
+          - nlp-engine
+          - notify-spi
+          - pdf-service
+          - pgr-ai-chatbot
+          - pgr-services
+          - qr-scanner-ui
+          - report
+          - request-validation
+          - service-request
+          - services-common
+          - storybook
+          - storybook-svg
+          - sunbirdrc-credential-service
+          - tenant
+          - tenant-management
+          - tracer
+          - user-otp
+          - vault-enc-service
+          - whatsapp-webhook
+          - workbench-ui
+          - xstate-chatbot
+          - xstate-webchat
+          - zuul
+  # Auto-build on merge: only the services whose paths changed (see the resolve job).
+  push:
+    branches: [develop, master]
+jobs:
+  # Resolve the build matrix: every service when all_services is on, else the one
+  # picked. Read from the branch being built so new services need no re-sync.
+  resolve:
+    # Repo switch DELIVERY_MODE=automatic enables auto build+deliver on a push; manual (default)
+    # means a merge does nothing (you still dispatch builds by hand). Dispatch always runs.
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.DELIVERY_MODE == 'automatic' }}
+    runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    outputs:
+      services: ${{ steps.list.outputs.services }}
+      image_tag: ${{ steps.list.outputs.image_tag }}
+    steps:
+      - name: Checkout build branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.build_branch || github.ref_name }}
+      - name: Install yq
+        run: |
+          VERSION="v4.54.1"
+          sudo curl -fsSL "https://github.com/mikefarah/yq/releases/download/${VERSION}/yq_linux_amd64" -o /usr/local/bin/yq
+          sudo chmod +x /usr/local/bin/yq
+      - name: Build the service matrix
+        id: list
+        env:
+          ALL: ${{ inputs.all_services }}
+          SERVICE: ${{ inputs.service }}
+          CONFIG: build/build-config.yml
+          BRANCH: ${{ inputs.build_branch || github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "push" ]; then
+            test -f "$CONFIG" || { echo "::error::$CONFIG not found on $BRANCH"; exit 1; }
+            # Changed files in this push; on a first push (no before) fall back to HEAD~1.
+            if printf '%s' "$BEFORE" | grep -qE '^0+$' || [ -z "$BEFORE" ]; then
+              CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)
+            else
+              CHANGED=$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq '.files[].filename' 2>/dev/null || true)
+            fi
+            SVC=""
+            while read -r IMG WD; do
+              { [ -n "$IMG" ] && [ -n "$WD" ]; } || continue
+              case "$IMG" in *-db) continue;; esac
+              if printf '%s\n' "$CHANGED" | grep -q "^$WD/"; then SVC="$SVC$IMG"$'\n'; fi
+            done < <(yq eval '.config[].build[] | .["image-name"] + " " + .["work-dir"]' "$CONFIG" 2>/dev/null)
+            SVC=$(printf '%s' "$SVC" | grep -v '^$' | grep -vxF placeholder | sort -u)
+            if [ -z "$SVC" ]; then
+              echo "No service paths changed on $BRANCH; nothing to build or deliver."
+              echo "services=[]" >> "$GITHUB_OUTPUT"
+              echo "image_tag=" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          elif [ "$ALL" = "true" ]; then
+            test -f "$CONFIG" || { echo "::error::$CONFIG not found on $BRANCH"; exit 1; }
+            SVC=$(yq eval '.config[].build[]."image-name"' "$CONFIG" | grep -vE -- '-db$' | grep -vxF placeholder | sort -u)
+            [ -n "$SVC" ] || { echo "::error::no services found in $CONFIG"; exit 1; }
+          else
+            SVC="$SERVICE"
+            { [ -n "$SVC" ] && [ "$SVC" != "placeholder" ]; } || { echo "::error::pick a service, or turn on All services"; exit 1; }
+          fi
+          JSON=$(printf '%s\n' "$SVC" | grep -v '^$' | jq -R . | jq -cs .)
+          echo "services=$JSON" >> "$GITHUB_OUTPUT"
+          # The tag the build uses: <branch>-<short-sha> (same for every service this commit).
+          echo "image_tag=${BRANCH##*/}-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Will build: $JSON"
+  # One engine call per service, run in parallel (fail-fast:false so a blocked or
+  # failed service doesn't cancel the rest). For all-services each leg publishes
+  # only its own dashboard subtree (publish_home:false) — the shared landing index
+  # is rebuilt once by the `publish` job below, so parallel legs never race on it.
+  # A single-service build keeps publish_home:true (it owns the index itself).
+  build:
+    needs: resolve
+    permissions:
+      contents: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.resolve.outputs.services) }}
+    uses: egovernments/DIGIT-DevOps/.github/workflows/reusable-build.yaml@reusable-build-v1
+    with:
+      service: ${{ matrix.service }}
+      build_branch: ${{ inputs.build_branch }}
+      # Repo var BUILD_RUNNER overrides the runner (e.g. a self-hosted label); default GitHub-hosted.
+      runs_on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+      enable_trivy: true
+      scan_branches: ${{ vars.TRIVY_SCAN_BRANCHES }}
+      publish_home: ${{ !inputs.all_services }}
+      # Setup sets this to false for build-only repos without a dashboard (Pages).
+      # The Trivy gate still runs; findings go to the job summary. Default: dashboard on.
+      publish_dashboard: true
+    secrets:
+      DOCKER_USERNAME: ${{ vars.DOCKER_USERNAME }}
+      DOCKER_ACCESS_TOKEN: ${{ secrets.DOCKER_ACCESS_TOKEN }}
+      # Optional: lets the build push the gh-pages dashboard as the GitHub App
+      # (on its ruleset bypass) where github-actions[bot] is blocked. Unset → GITHUB_TOKEN.
+      build_app_client_id: ${{ secrets.BUILD_APP_CLIENT_ID }}
+      build_app_private_key: ${{ secrets.BUILD_APP_PRIVATE_KEY }}
+  # Deliver: on a develop/master build, promote each built service to its env's Kargo
+  # stage. No-op unless KARGO_STAGES is set. Auto-promotes to DEV (unified-dev).
+  deliver:
+    needs: [resolve, build]
+    if: ${{ needs.build.result == 'success' && vars.DELIVERY_MODE == 'automatic' && vars.KARGO_STAGES != '' && contains(fromJSON('["develop","master"]'), inputs.build_branch || github.ref_name) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.resolve.outputs.services) }}
+    uses: egovernments/DIGIT-DevOps/.github/workflows/reusable-deliver.yaml@reusable-build-v1
+    with:
+      service: ${{ matrix.service }}
+      image_tag: ${{ needs.resolve.outputs.image_tag }}
+      environment: DEV
+      runs_on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+      kargo_url: ${{ vars.KARGO_URL }}
+      kargo_stages: ${{ vars.KARGO_STAGES }}
+    secrets: inherit
+  # All-services: rebuild the dashboard landing index once (from every service's
+  # summary the parallel legs published) and roll up the overall outcome.
+  publish:
+    needs: [resolve, build]
+    if: ${{ always() && inputs.all_services }}
+    runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout build branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.build_branch }}
+      # Push the dashboard home as the GitHub App when creds are set (ruleset
+      # bypass); no creds → steps skip and GITHUB_TOKEN is used. ${PK:+yes} never
+      # echoes the key.
+      - name: Detect Pages app creds
+        id: pages_creds
+        env:
+          PK: ${{ secrets.BUILD_APP_PRIVATE_KEY }}
+        run: echo "have=${PK:+yes}" >> "$GITHUB_OUTPUT"
+      - name: Mint Pages push token
+        id: pages_token
+        if: steps.pages_creds.outputs.have == 'yes'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.BUILD_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BUILD_APP_PRIVATE_KEY }}
+      - name: Refresh dashboard home + roll-up
+        env:
+          GH_TOKEN: ${{ steps.pages_token.outputs.token || github.token }}
+          RESULT: ${{ needs.build.result }}
+          SERVICES: ${{ needs.resolve.outputs.services }}
+          BRANCH: ${{ inputs.build_branch }}
+        run: |
+          set -euo pipefail
+          if [ -f .trivy/dashboard/publish.sh ]; then
+            bash .trivy/dashboard/publish.sh home || echo "::warning::dashboard home refresh failed"
+          fi
+          COUNT=$(printf '%s' "$SERVICES" | jq 'length' 2>/dev/null || echo "?")
+          {
+            echo "### Build — Code · all services"
+            echo ""
+            echo "- Branch: \`$BRANCH\`"
+            echo "- Services dispatched: **$COUNT** (built in parallel)"
+            echo "- Matrix result: **$RESULT** — each service is a separate job above; a red leg means that service's build or Trivy gate failed, the others still ran."
+            echo "- Per-service scan reports: the Trivy dashboard under \`/security/trivy\`."
+          } >> "$GITHUB_STEP_SUMMARY"
