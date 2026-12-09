@@ -100,7 +100,10 @@ export const directMapping = async (
         var fun = Function("type", directArr[i].format);
         variableTovalueMap[directArr[i].jPath] = fun(input);
       } catch (error) {
-        logger.error(`TENANTID=${tenantId}, CORRELATION_ID=${correlationId}, STAGE=directMapping, PDF_KEY=${pdfKey}, ERROR=function mapping failed for VARIABLE=${directArr[i].jPath}, SOURCE_PATH=${directArr[i].valJsonPath}, INPUT=${JSON.stringify(input)}, FORMAT=${directArr[i].format}: ${error.message}`);
+        // input is not logged, it can hold personal data
+        logger.error(`TENANTID=${tenantId}, CORRELATION_ID=${correlationId}, STAGE=directMapping, PDF_KEY=${pdfKey}, ERROR=function mapping failed for VARIABLE=${directArr[i].jPath}, SOURCE_PATH=${directArr[i].valJsonPath}, FORMAT=${directArr[i].format}: ${error.message}`);
+        // "NA" when the mapping has no value block, or when FUNCTION_MAPPING_ERROR_AS_NA is on; else fail like master
+        if (directArr[i].val && !envVariables.FUNCTION_MAPPING_ERROR_AS_NA) throw error;
         variableTovalueMap[directArr[i].jPath] = "NA";
       }
     } else if (directArr[i].type == "image") {
