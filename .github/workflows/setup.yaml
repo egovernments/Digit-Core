@@ -8,7 +8,6 @@
 # Docs: https://github.com/egovernments/DIGIT-DevOps/blob/master/docs/workflows/setup.md
 name: Build — Setup
 run-name: Build — Setup · ${{ inputs.mode }}
-
 on:
   workflow_dispatch:
     inputs:
@@ -36,14 +35,212 @@ on:
         default: master
         options:
           - master
+          - develop
+          - "2.12"
+          - "2.8"
+          - 2.9-LTS
+          - 2.9-LTS-DataAccessException-Handler
+          - 2.9-LTS-IDgen-mdmsDatacache
+          - 2.9-LTS-IDgen-mdmsDatacache-java4shell
+          - 2.9-LTS-internal-gateway
+          - 2.9-LTS-merge
+          - 2.9-LTS-persister-changes
+          - 2.9-LTS-persister-changes-2
+          - 2.9.0-data-access-error
+          - 2.9.2-malware-detection
+          - 2.9.2-malware-detection-master
+          - 2.9.4-malware-detection-master
+          - APM-access-control-test
+          - APM-server-test
+          - Added-build-config-for-MDMS-v2
+          - DIGIT-2.9-LTS-audit
+          - DIGIT-2.9-LTS-multiarch
+          - DIGIT-support-patch-1
+          - DIGIT-support-patch-2
+          - DIGIT-support-patch-3
+          - DIGIT-support-patch-4
+          - DIGIT-support-patch-5
+          - DIGIT-support-patch-6
+          - DIGIT-test-automation
+          - DPG-1724
+          - DPG-1724-core-libraries
+          - DPG-1724-hooks
+          - DPG-1941-pdf-producer-issue
+          - ETHOPIA
+          - ETHOPIA-1
+          - ETHOPIA-LTS
+          - EmployeeValidator.java
+          - HCMPRE-1437-base-docker-upgrade
+          - HCMPRE-1437-base-docker-upgrade-f2da0a7
+          - HCMPRE-1437-central-instance
+          - HCMPRE-1437-central-instance-1248cc5
+          - HCMPRE-1437-central-instance-mdms-2
+          - HCMPRE-1437-central-instance-pdf
+          - HCMPRE-1437-central-instance-pdf-7b3064f
+          - HCMPRE-1437-feature-sso-impl-multitenant
+          - HCMPRE-1437-feature-sso-impl-multitenant-8868228
+          - HCMPRE-1437-redis-localization-key
+          - HCMPRE-1870-Latesttracer
+          - HCMPRE-2023-correlationIdFix
+          - HCMPRE-2023-corrfix-tenantId
+          - HCMPRE-2023-corrfix-tenantId-java4shell
+          - HCMPRE-2023-tracer-kafkaCorrFix
+          - HCMPRE-2655-Single-instance-multi-tenant
+          - HCMPRE-2741-encryption
+          - HCMPRE-2741-mdms
+          - HCMPRE-2741-otp
+          - HCMPRE-2741-user
+          - HCMPRE-3432-MASTER-USER-DEACTIVATION-FIX
+          - HCMPRE-4546-master-malware-vapt-fix
+          - HDDF-2588
+          - HDDF-2588-impl
+          - HDDF-5066-single-user-login
+          - HLM-2829
+          - IRP
+          - JithendarKumar-eGov-patch-1
+          - MDMS-v2-2.9LTS
+          - MDMS_HOTFIX_FILTER_MAX_SIZE_INCREASE
+          - Optional-padding-zeroz-idgen
+          - PFM-3778-CORE-1
+          - PFM-4305
+          - PFM-4305-1
+          - PFM-4305-2
+          - PFM-4456-UI
+          - PFM-4456-UI-2
+          - PFM-4795
+          - PFM-4931
+          - PFM-5666-AddingMdms-v2-getApi
+          - PFM-5666GetApiFix
+          - PFM-6071
+          - RA-mapping-error-logger
+          - README-update
+          - Rishabh-egov-patch-1
+          - Rishabh-egov-patch-2
+          - SriPadma8997-egov-patch-1
+          - SriPadma8997-egov-patch-2
+          - Support_for_string_before_$
+          - TERMS
+          - UCEM-762-inboxPsqlVersionUpgrade
+          - UI/ux-audit
+          - UM-6306
+          - UM-6399-pdf
+          - UM-6436
+          - Update-Localisation
+          - aaradhya-dristi-pdf
+          - aaradhya-keycloak-registartion
+          - abac-changes
+          - abortion-changes-3.0
+          - abortion-changes-3.0-1
+          - add-billing-flyway
+          - add-mobile-number-prefix
+          - add-services-to-workflow
+          - add-well-known
+          - added-elastic-apm-agent
+          - added-pat
+          - added-workflow-dispatch
+          - apm-url
+          - apportion-3.0
+          - audit-changes
+          - audit-details-extractSanitizedFieldNameFromJsonPath
+          - audit-fixes-+-bulk-upload-finish
+          - audit-heatlh
+          - audit-service-lts
+          - audit-service-overridden-field-name-fix
+          - autocomplete-parallel-workflows
+          - base-docker-upgrade
+          - base-docker-upgrade-request-validation
+          - base-docker-upgrade-userDeactivate-fix
+          - base-docker-upgrade-vapt-fixes
+          - base-ui
+          - bcrypt-HDDF-5066-single-user-login
+          - billing-central-fix
+          - billing-centralinstance-fix
+          - birth-lts-demo-build-config
+          - birth-postman-collection-2.9
+          - birth-registartion-demo
+          - birth-service-update
+          - block-gateway-ip
+          - boundary-2.9-lts
+          - boundary-hierarchy-def-modified
+          - boundary-hierarchy-def-modified-2.9-lts
+          - boundary-migration-LTS
+          - boundary-migration-res-error-fix
+          - boundary-migration-service
+          - boundary-relationship-performance-enhancement
+          - boundary-relationships
+          - boundary-service-all
+          - boundary-service-build-config
+          - boundary-service-merged
+          - boundary-service-merged-migrate
+          - boundary-service-migrate
+          - boundary-service-poc
+          - boundary-service-spatial-all
+          - boundary-service-spatial-poc
+          - boundary-service-v2
+          - boundary-service-v2-geometry-validation
+          - boundary-spring-boot-validation-fix
+          - breadcrumb+loc-fixes
+          - breadcrumb-update
+          - btr-service-api-sepcs-update
+          - bug-fixes-nipun
+          - bug-fixes-workbench
+          - build-config-tenant-migration
+          - build-config-update-birth
+          - build-issue
+          - build-issues
+          - build-multiarch-images
+          - bulk-upload-feature
+          - bulk-upload-revamp
+          - bulk-upload-update
+          - business-service-fix-2.9
+          - c4gt-experimental-branch
+          - central-instance
+          - central-instance-DockerfileUpdate
+          - central-instance-access-control
+          - central-instance-bulk-user-upgrade
+          - central-instance-mdms
+          - central-instance-mdms-2
+          - central-instance-mdms-2-request-validation
+          - central-instance-pdf
+          - central-instance-pdf-fix
+          - central-instance-pdf-tenant
+          - central-instance-request-validation
+          - central-instance-switch-device-changes
+          - central-instance-switch-device-changes-bulk
+          - central-instance-switch-device-changes-bulk-ekfrazo
+          - central-instance-tracerNew
+          - central-instance-user-enc-changes
+          - central-instance-workflow-cache
+          - change-scorecard-branch
+          - changelog-2.9.1-indexer
+          - chore/accesscontrol-version
+          - chore/codeowner-update
+          - chore/idgen-sequence-name-validation
+          - client-library
+          - client-library-13
+          - client-library-2
+          - client-library-3
+          - client-library-4
+          - client-library-5
+          - client-library-change-10
+          - client-library-change-11
+          - client-library-change-12
+          - client-library-change-9
+          - client-library-changes-5
+          - client-library-changes-6
+          - client-library-changes-7
+          - client-library-changes-8
+          - code-of-conduct
+          - codeQL-hook
+          - codegen-2.0
+          - codegen-fix
       auth_mode:
         description: "Code Build /actions sign-in method (full mode; defaults to your last pick)"
         type: choice
         options:
-          - PAT     # paste a fine-grained token (default)
-          - OAuth   # Sign in with GitHub (via the shared broker Worker)
+          - PAT # paste a fine-grained token (default)
+          - OAuth # Sign in with GitHub (via the shared broker Worker)
         default: PAT
-
 jobs:
   setup:
     uses: egovernments/DIGIT-DevOps/.github/workflows/reusable-setup.yaml@reusable-build-v1
