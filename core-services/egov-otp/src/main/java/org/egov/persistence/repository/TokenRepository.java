@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.egov.common.exception.InvalidTenantIdException;
+import org.egov.common.exception.InvalidTenantIdFormatException;
 import org.egov.common.utils.MultiStateInstanceUtil;
 import org.egov.domain.exception.TokenUpdateException;
 import org.egov.domain.model.Token;
@@ -15,7 +16,6 @@ import org.egov.domain.model.ValidateRequest;
 import org.egov.persistence.repository.rowmapper.TokenRowMapper;
 import org.egov.tracer.model.CustomException;
 import org.egov.web.util.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -47,6 +47,9 @@ public class TokenRepository {
     public Token save(Token token) {
 
         final Map<String, Object> tokenInputs = new HashMap<String, Object>();
+        // resolve the schema first so a bad tenantId fails cleanly
+        String query = replaceSchemaPlaceholder(INSERT_TOKEN, token.getTenantId());
+        String stateLevelTenantId = multiStateInstanceUtil.getStateLevelTenant(token.getTenantId());
         Date createdDate = new Date();
         tokenInputs.put("id", token.getUuid());
         tokenInputs.put("tenantId", stateLevelTenantId);
@@ -78,17 +81,15 @@ public class TokenRepository {
 
         final Map<String, Object> tokenInputs = new HashMap<String, Object>();
         tokenInputs.put("id", id);
+        return namedParameterJdbcTemplate.update(replaceSchemaPlaceholder(UPDATE_TOKEN, tenantId), tokenInputs);
     }
 
     public Tokens findByIdentityAndTenantId(ValidateRequest request) {
 
-    	String tenantId = request.getTenantId();
-        /*
-         * using only IN in central instance since OTP is for only citizen
-         */
-        if(tenantId.contains("."))
-        	tenantId = tenantId.split("\\.")[0];
-        
+        String query = replaceSchemaPlaceholder(GETTOKENS_BY_NUMBER_IDENTITY_TENANT, request.getTenantId());
+        // state-level tenant; with central instance off this is the part before the first dot, as before
+        String tenantId = multiStateInstanceUtil.getStateLevelTenant(request.getTenantId());
+
         final Map<String, Object> tokenInputs = new HashMap<String, Object>();
         tokenInputs.put("tokenIdentity", request.getIdentity());
         tokenInputs.put("tenantId", tenantId);
@@ -104,6 +105,7 @@ public class TokenRepository {
         Token token = null;
         final Map<String, Object> tokenInputs = new HashMap<String, Object>();
         tokenInputs.put("id", searchCriteria.getUuid());
+        List<Token> domainTokens = namedParameterJdbcTemplate.query(replaceSchemaPlaceholder(GETTOKEN_BYID, searchCriteria.getTenantId()), tokenInputs, new TokenRowMapper());
         if (domainTokens != null && !domainTokens.isEmpty()) {
             token = domainTokens.get(0);
         }
@@ -115,11 +117,17 @@ public class TokenRepository {
         tokenInputs.put("id", t.getUuid());
         tokenInputs.put("ttl", otpConfiguration.getTtl());
         tokenInputs.put("timestamp", System.currentTimeMillis());
+        return namedParameterJdbcTemplate.update(replaceSchemaPlaceholder(UPDATETOKEN_TLL_BYID, t.getTenantId()), tokenInputs);
     }
 
     private String replaceSchemaPlaceholder(String query, String tenantId) {
+        // central off: plain eg_token as before, no tenantId check (_search never required one)
+        if (!multiStateInstanceUtil.getIsEnvironmentCentralInstance()) {
+            return query.replace(SCHEMA_REPLACE_STRING + ".", "");
+        }
         try {
             return multiStateInstanceUtil.replaceSchemaPlaceholder(query, tenantId);
+        } catch (InvalidTenantIdException | InvalidTenantIdFormatException e) {
             throw new CustomException("INVALID_TENANT_ID", e.getMessage());
         }
     }

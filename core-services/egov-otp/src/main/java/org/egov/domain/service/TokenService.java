@@ -47,10 +47,7 @@ public class TokenService {
             encryptedOtp = passwordEncoder.encode(originalOtp);
         }
 
-        /*
-         * using only IN in central instance since OTP is for only citizen
-         */
-        
+        // the repository stores the state-level tenant
         Token token = Token.builder().uuid(UUID.randomUUID().toString()).tenantId(tenantId)
                 .identity(tokenRequest.getIdentity()).number(encryptedOtp)
                 .timeToLiveInSeconds(otpConfiguration.getTtl()).build();
