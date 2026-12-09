@@ -1,5 +1,7 @@
 const envVariables = {
   MAX_NUMBER_PAGES: process.env.MAX_NUMBER_PAGES || 80,
+  // "true" keeps "NA" when a function mapping fails (HCM); default fails the PDF like master
+  FUNCTION_MAPPING_ERROR_AS_NA: process.env.FUNCTION_MAPPING_ERROR_AS_NA === "true",
   EGOV_LOCALISATION_HOST:
     process.env.EGOV_LOCALISATION_HOST || "http://egov-localization:8080/",
   EGOV_LOCALISATION_SEARCH:
