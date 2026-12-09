@@ -13,6 +13,8 @@ import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeType;
@@ -55,7 +57,17 @@ public class CommonUtils {
     }
 
     public boolean isFormContentType(String contentType) {
-        return contentType == null || contentType.contains(FORM_DATA) || contentType.contains(X_WWW_FORM_URLENCODED_TYPE);
+        if (contentType == null) {
+            return true;
+        }
+        // exact type/subtype: a substring test let e.g. "application/x-www-form-urlencoded+json" skip the userInfo overwrite
+        try {
+            MediaType mediaType = MediaType.parseMediaType(contentType);
+            return MediaType.MULTIPART_FORM_DATA.equalsTypeAndSubtype(mediaType)
+                    || MediaType.APPLICATION_FORM_URLENCODED.equalsTypeAndSubtype(mediaType);
+        } catch (InvalidMediaTypeException e) {
+            return false;
+        }
     }
 
     public void handleCentralInstanceLogic(ServerWebExchange exchange, String requestURI, boolean isOpenRequest, boolean isMixedModeRequest, Map body) {
