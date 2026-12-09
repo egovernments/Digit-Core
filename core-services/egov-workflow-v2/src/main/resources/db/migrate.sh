@@ -1,5 +1,15 @@
 #!/bin/sh
 
+# No SCHEMA_NAME but DB_URL already names a schema: use DB_URL as it is, like master
+if [ -z "$SCHEMA_NAME" ]; then
+    case "$DB_URL" in
+        *currentSchema=*)
+            flyway -url="$DB_URL" -table="$SCHEMA_TABLE" -user="$FLYWAY_USER" -password="$FLYWAY_PASSWORD" \
+                   -locations="$FLYWAY_LOCATIONS" -baselineOnMigrate=true -outOfOrder=true migrate
+            exit $? ;;
+    esac
+fi
+
 # One Flyway run per schema in SCHEMA_NAME (comma separated); defaults to public
 schemas=${SCHEMA_NAME:-public}
 
