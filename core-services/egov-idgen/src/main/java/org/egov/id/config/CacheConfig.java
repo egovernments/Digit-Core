@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
+import org.springframework.cache.support.NoOpCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -20,7 +21,9 @@ import com.github.benmanes.caffeine.cache.Caffeine;
  * cache in place a bulk run makes ~1 MDMS call per distinct (tenant, idName).
  *
  * A time-to-live is applied so that a genuine MDMS change eventually propagates
- * without a service restart.
+ * without a service restart. The cache is off by default (TTL 0): every lookup
+ * goes to MDMS. Set idgen.mdms.cache.ttl.minutes (env IDGEN_MDMS_CACHE_TTL_MINUTES)
+ * above 0 to turn it on.
  */
 @Configuration
 public class CacheConfig {
@@ -31,7 +34,7 @@ public class CacheConfig {
     /** Cache of the city code, keyed by tenantId. */
     public static final String CITY_CODE_CACHE = "cityCodeCache";
 
-    @Value("${idgen.mdms.cache.ttl.minutes:60}")
+    @Value("${idgen.mdms.cache.ttl.minutes:0}")
     private long ttlMinutes;
 
     @Value("${idgen.mdms.cache.max.size:1000}")
@@ -39,6 +42,10 @@ public class CacheConfig {
 
     @Bean
     public CacheManager cacheManager() {
+        // No-op cache: @Cacheable methods always run, so every lookup goes to MDMS.
+        if (ttlMinutes <= 0) {
+            return new NoOpCacheManager();
+        }
         CaffeineCacheManager cacheManager = new CaffeineCacheManager(ID_FORMAT_CACHE, CITY_CODE_CACHE);
         cacheManager.setCaffeine(Caffeine.newBuilder()
                 .expireAfterWrite(ttlMinutes, TimeUnit.MINUTES)

@@ -19,6 +19,7 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,10 +31,11 @@ import static org.mockito.Mockito.when;
 /**
  * Verifies that the MDMS ID-format lookup is served from the cache after the
  * first fetch, so a bulk generation run does not fan out into one MDMS call per
- * ID. Mocks the MDMS boundary ({@link MdmsClientService}) and counts how often
+ * ID, when the cache is turned on (TTL above 0). Mocks the MDMS boundary ({@link MdmsClientService}) and counts how often
  * it is actually invoked.
  */
 @ContextConfiguration(classes = {CacheConfig.class, MdmsService.class, MdmsServiceCacheTest.CachingConfig.class})
+@TestPropertySource(properties = "idgen.mdms.cache.ttl.minutes=60")
 @ExtendWith(SpringExtension.class)
 class MdmsServiceCacheTest {
 
