@@ -2,6 +2,7 @@ package org.egov.infra.mdms.repository.impl;
 
 import lombok.extern.slf4j.Slf4j;
 import org.egov.common.exception.InvalidTenantIdException;
+import org.egov.common.exception.InvalidTenantIdFormatException;
 import org.egov.common.utils.MultiStateInstanceUtil;
 import org.egov.infra.mdms.config.ApplicationConfig;
 import org.egov.infra.mdms.model.SchemaDefCriteria;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Repository;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.egov.common.utils.MultiStateInstanceUtil.SCHEMA_REPLACE_STRING;
 import static org.egov.infra.mdms.errors.ErrorCodes.INVALID_TENANT_ID_ERR_CODE;
 
 @Repository
@@ -78,12 +80,7 @@ public class SchemaDefinitionDbRepositoryImpl implements SchemaDefinitionReposit
 
         // Invoke query builder to generate query based on the provided criteria
         String query = schemaDefinitionQueryBuilder.getSchemaSearchQuery(schemaDefCriteria, preparedStatementList);
-        try {
-            // Replaced schema placeholder in the query with tenant specific schema name
-            query = multiStateInstanceUtil.replaceSchemaPlaceholder(query, schemaDefCriteria.getTenantId());
-        } catch (InvalidTenantIdException e) {
-            throw new CustomException(INVALID_TENANT_ID_ERR_CODE, e.getMessage());
-        }
+        query = replaceSchemaPlaceholder(query, schemaDefCriteria.getTenantId());
         log.info("Schema definition search query: {}", query);
 
         // Query the database to fetch schema definitions
@@ -98,4 +95,15 @@ public class SchemaDefinitionDbRepositoryImpl implements SchemaDefinitionReposit
     public void update(SchemaDefinitionRequest schemaDefinitionRequest) {
     }
 
+    // central instance off: plain table names and no tenantId check, as before; on: the library validates tenantId before it reaches the SQL
+    private String replaceSchemaPlaceholder(String query, String tenantId) {
+        if (!Boolean.TRUE.equals(multiStateInstanceUtil.getIsEnvironmentCentralInstance())) {
+            return query.replace(SCHEMA_REPLACE_STRING + ".", "");
+        }
+        try {
+            return multiStateInstanceUtil.replaceSchemaPlaceholder(query, tenantId);
+        } catch (InvalidTenantIdException | InvalidTenantIdFormatException e) {
+            throw new CustomException(INVALID_TENANT_ID_ERR_CODE, e.getMessage());
+        }
+    }
 }
