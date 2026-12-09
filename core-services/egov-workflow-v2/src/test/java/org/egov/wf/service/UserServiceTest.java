@@ -1,5 +1,7 @@
 package org.egov.wf.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyBoolean;
@@ -22,6 +24,7 @@ import org.egov.wf.repository.ServiceRequestRepository;
 import org.egov.wf.web.models.user.UserDetailResponse;
 import org.egov.wf.web.models.user.UserSearchRequest;
 import org.junit.jupiter.api.Disabled;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +49,34 @@ class UserServiceTest {
 
 
     @Test
+    void testSearchUserSendsGivenTenantId() {
+        when(this.workflowConfig.getUserSearchEndpoint()).thenReturn("/user/_search");
+        when(this.workflowConfig.getUserHost()).thenReturn("localhost");
+        when(this.serviceRequestRepository.fetchResult((StringBuilder) any(), (Object) any()))
+                .thenThrow(new CustomException("name", "An error occurred"));
+        ArgumentCaptor<Object> request = ArgumentCaptor.forClass(Object.class);
+
+        assertThrows(CustomException.class,
+                () -> this.userService.searchUser("mz.cityx", new RequestInfo(), List.of("uuid-1")));
+
+        verify(this.serviceRequestRepository).fetchResult((StringBuilder) any(), request.capture());
+        assertEquals("mz.cityx", ((UserSearchRequest) request.getValue()).getTenantId());
+    }
+
+    @Test
+    void testSearchUserWithoutTenantIdSendsNone() {
+        when(this.workflowConfig.getUserSearchEndpoint()).thenReturn("/user/_search");
+        when(this.workflowConfig.getUserHost()).thenReturn("localhost");
+        when(this.serviceRequestRepository.fetchResult((StringBuilder) any(), (Object) any()))
+                .thenThrow(new CustomException("name", "An error occurred"));
+        ArgumentCaptor<Object> request = ArgumentCaptor.forClass(Object.class);
+
+        assertThrows(CustomException.class,
+                () -> this.userService.searchUser(null, new RequestInfo(), List.of("uuid-1")));
+
+        verify(this.serviceRequestRepository).fetchResult((StringBuilder) any(), request.capture());
+        assertNull(((UserSearchRequest) request.getValue()).getTenantId());
+    }
 
     @Test
     void testSearchUser() {

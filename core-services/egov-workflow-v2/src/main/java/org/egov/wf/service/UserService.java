@@ -41,6 +41,7 @@ public class UserService {
 
     /**
      * Calls search api of user to fetch the user for the given uuid
+     * @param tenantId The tenant to search users in, null when the search is not tenant specific
      * @param uuids The list of uuid of the user's
      * @return OwnerInfo of the user with the given uuid
      */
