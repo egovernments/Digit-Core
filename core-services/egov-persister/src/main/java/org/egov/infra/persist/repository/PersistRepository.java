@@ -37,8 +37,11 @@ public class PersistRepository {
     private static final Configuration LENIENT_VALUE_READ =
             Configuration.defaultConfiguration().addOptions(Option.DEFAULT_PATH_LEAF_TO_NULL);
 
+    // NULL for a missing leaf only on a plain definite path ($.a.b); wildcard, filter and multi-property paths read as in master.
     private <T> T readValue(Object jsonObj, String jsonPath) {
-        return JsonPath.using(LENIENT_VALUE_READ).parse(jsonObj).read(jsonPath);
+        JsonPath path = JsonPath.compile(jsonPath);
+        boolean plain = path.isDefinite() && jsonPath.indexOf(',') < 0;
+        return path.read(jsonObj, plain ? LENIENT_VALUE_READ : Configuration.defaultConfiguration());
     }
 
 

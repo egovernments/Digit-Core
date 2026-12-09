@@ -2,6 +2,8 @@ package org.egov.infra.persist.repository;
 
 import ch.qos.logback.core.util.COWArrayList;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.PathNotFoundException;
 import org.egov.infra.persist.web.contract.JsonMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,7 +15,14 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
@@ -81,5 +90,60 @@ class PersistRepositoryTest {
         assertTrue(this.persistRepository.getRows(new ArrayList<>(), "Json Obj", ".*").isEmpty());
     }
 
+
+    private static final String DOC = "{\"h\":{\"name\":\"n\"},"
+            + "\"arr\":[{\"b\":\"x\"},{},{\"b\":\"z\"}],"
+            + "\"items\":[{\"id\":\"1\",\"name\":\"a\"},{\"id\":\"2\"}]}";
+
+    private static JsonMap jsonMap(String jsonPath) {
+        JsonMap jsonMap = new JsonMap();
+        jsonMap.setJsonPath(jsonPath);
+        return jsonMap;
+    }
+
+    private List<Object[]> rowsFor(String json, String basePath, String jsonPath) {
+        Object document = Configuration.defaultConfiguration().jsonProvider().parse(json);
+        return this.persistRepository.getRows(Arrays.asList(jsonMap(jsonPath)), document, basePath);
+    }
+
+    @Test
+    void missingLeafOfAPlainPathIsSavedAsNull() {
+        List<Object[]> rows = rowsFor(DOC, "$.h", "$.h.nickname");
+
+        assertEquals(1, rows.size());
+        assertNull(rows.get(0)[0]);
+    }
+
+    @Test
+    void missingParentOfAPlainPathStillFailsTheRecord() {
+        assertThrows(PathNotFoundException.class, () -> rowsFor(DOC, "$.h", "$.h.addr.city"));
+    }
+
+    @Test
+    void wildcardPathLeavesOutMissingLeavesLikeMaster() {
+        List<Object[]> rows = rowsFor(DOC, "$.h", "$.arr[*].b");
+
+        // master gives ["x","z"]; a null for the element without "b" would be the lenient read
+        assertEquals(Arrays.asList("x", "z"), rows.get(0)[0]);
+    }
+
+    @Test
+    void filterPathWithAMissingLeafFailsTheRecordLikeMaster() {
+        // the first item has a name
+        List<Object[]> first = rowsFor("{\"items\":[{\"id\":\"1\",\"name\":\"a\"}]}", "$.items.*", "$.items[?(@.id=={id})].name");
+        assertEquals("a", first.get(0)[0]);
+
+        // the second has none: master finds no match and get(0) fails; the lenient read would give null
+        assertThrows(IndexOutOfBoundsException.class, () -> rowsFor(DOC, "$.items.*", "$.items[?(@.id=={id})].name"));
+    }
+
+    @Test
+    void multiplePropertiesPathDoesNotAddMissingKeysAsNull() {
+        List<Object[]> rows = rowsFor(DOC, "$.h", "$.h['name','nickname']");
+
+        Map<?, ?> value = (Map<?, ?>) rows.get(0)[0];
+        assertEquals("n", value.get("name"));
+        assertFalse(value.containsKey("nickname"));
+    }
 }
 

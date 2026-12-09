@@ -63,81 +63,115 @@ public class PersistService {
 	 * 1. QueryMaps are processed in YAML-defined order (critical for FK dependencies)
 	 * 2. Rows within each QueryMap preserve message order (first message's rows first)
 	 *
+	 * Every mapping that applies to a message is run. A message whose rows cannot be built is
+	 * left out whole (never saved in part) and returned with its cause; the rest of the batch is saved.
+	 *
 	 * @param topic Kafka topic name
 	 * @param jsons List of JSON messages from batch
+	 * @return the messages left out because their rows could not be built, with the cause
 	 */
 	@Transactional
-	public void persist(String topic, List<String> jsons) {
+	public Map<String, Exception> persist(String topic, List<String> jsons) {
 
 		Map<String, List<Mapping>> map = topicMap.getTopicMap();
 
 		// Step 1: Parse all documents and pair with their applicable mappings
 		// Using LinkedHashMap to preserve message order
 		Map<Object, List<Mapping>> documentToMappings = new LinkedHashMap<>();
+		Map<Object, String> documentToJson = new IdentityHashMap<>();
 
 		for (String json : jsons) {
 			Object document = Configuration.defaultConfiguration().jsonProvider().parse(json);
 			documentToMappings.put(document, filterMappings(map.get(topic), document));
+			documentToJson.put(document, json);
 		}
 
-		// Step 2: Group documents by mapping (using mapping name as key for identity)
-		// This handles the case where different messages might have different versions
-		Map<String, List<Object>> mappingNameToDocuments = new LinkedHashMap<>();
-		Map<String, Mapping> mappingNameToMapping = new LinkedHashMap<>();
+		// Step 2: Group documents by mapping (Mapping has no equals, so every mapping of the topic stays separate)
+		Map<Mapping, List<Object>> mappingToDocuments = new LinkedHashMap<>();
 
 		for (Map.Entry<Object, List<Mapping>> entry : documentToMappings.entrySet()) {
-			Object document = entry.getKey();
-			List<Mapping> mappings = entry.getValue();
-
-			for (Mapping mapping : mappings) {
-				String mappingKey = mapping.getName() + ":" + mapping.getVersion();
-				mappingNameToDocuments.computeIfAbsent(mappingKey, k -> new ArrayList<>()).add(document);
-				mappingNameToMapping.putIfAbsent(mappingKey, mapping);
+			for (Mapping mapping : entry.getValue()) {
+				mappingToDocuments.computeIfAbsent(mapping, k -> new ArrayList<>()).add(entry.getKey());
 			}
 		}
 
-		// Step 3: For each mapping, process QueryMaps in order with aggregated rows
-		for (Map.Entry<String, Mapping> mappingEntry : mappingNameToMapping.entrySet()) {
-			String mappingKey = mappingEntry.getKey();
-			Mapping mapping = mappingEntry.getValue();
-			List<Object> documents = mappingNameToDocuments.get(mappingKey);
+		// Step 3: Build the rows of every mapping and QueryMap before writing anything, so that a message
+		// that cannot be built is dropped from all its queries, not saved in part
+		Map<Object, Exception> unbuildable = new IdentityHashMap<>();
+		List<PendingQuery> pendingQueries = new ArrayList<>();
 
-			log.info("Processing mapping '{}' with {} documents", mappingKey, documents.size());
+		for (Map.Entry<Mapping, List<Object>> mappingEntry : mappingToDocuments.entrySet()) {
+			Mapping mapping = mappingEntry.getKey();
+			List<Object> documents = mappingEntry.getValue();
 
-			// Process QueryMaps in YAML-defined order (critical for FK/delete-insert order)
+			log.info("Processing mapping '{}:{}' with {} documents", mapping.getName(), mapping.getVersion(), documents.size());
+
+			// QueryMaps in YAML-defined order (critical for FK/delete-insert order)
 			for (QueryMap queryMap : mapping.getQueryMaps()) {
-				String query = queryMap.getQuery();
-				String basePath = queryMap.getBasePath();
-				List<JsonMap> jsonMaps = queryMap.getJsonMaps();
-
-				// Aggregate rows from all documents for this QueryMap
-				// Preserves document order: first message's rows appear first
-				List<Object[]> aggregatedRows = new ArrayList<>();
-				int skippedDocuments = 0;
+				List<List<Object[]>> rowsPerDocument = new ArrayList<>();
 
 				for (Object document : documents) {
-					try {
-						List<Object[]> rows = persistRepository.getRows(jsonMaps, document, basePath);
-						if (rows.isEmpty()) {
-							skippedDocuments++;
+					List<Object[]> rows = Collections.emptyList();
+					if (!unbuildable.containsKey(document)) {
+						try {
+							rows = persistRepository.getRows(queryMap.getJsonMaps(), document, queryMap.getBasePath());
+						} catch (Exception e) {
+							unbuildable.put(document, e);
+							log.warn("Failed to extract rows for basePath '{}': {}", queryMap.getBasePath(), e.getMessage());
 						}
-						aggregatedRows.addAll(rows);
-					} catch (Exception e) {
-						skippedDocuments++;
-						log.warn("Failed to extract rows for basePath '{}': {}", basePath, e.getMessage());
 					}
+					rowsPerDocument.add(rows);
 				}
+				pendingQueries.add(new PendingQuery(queryMap, documents, rowsPerDocument));
+			}
+		}
 
-				// Single batchUpdate for all aggregated rows
-				if (!aggregatedRows.isEmpty()) {
-					log.info("Executing aggregated batch: {} rows for query (skipped {} docs, basePath: {})",
-							aggregatedRows.size(), skippedDocuments, basePath);
-					persistRepository.persist(query, aggregatedRows);
-				} else if (skippedDocuments > 0) {
-					log.warn("No rows to persist for basePath '{}' - all {} documents were skipped",
-							basePath, skippedDocuments);
+		// Step 4: One batchUpdate per QueryMap for the rows of all documents that could be built.
+		// Preserves document order: first message's rows appear first
+		for (PendingQuery pending : pendingQueries) {
+			String basePath = pending.queryMap.getBasePath();
+			List<Object[]> aggregatedRows = new ArrayList<>();
+			int skippedDocuments = 0;
+
+			for (int i = 0; i < pending.documents.size(); i++) {
+				List<Object[]> rows = pending.rowsPerDocument.get(i);
+				if (rows.isEmpty() || unbuildable.containsKey(pending.documents.get(i))) {
+					skippedDocuments++;
+				} else {
+					aggregatedRows.addAll(rows);
 				}
 			}
+
+			if (!aggregatedRows.isEmpty()) {
+				log.info("Executing aggregated batch: {} rows for query (skipped {} docs, basePath: {})",
+						aggregatedRows.size(), skippedDocuments, basePath);
+				persistRepository.persist(pending.queryMap.getQuery(), aggregatedRows);
+			} else if (skippedDocuments > 0) {
+				log.warn("No rows to persist for basePath '{}' - all {} documents were skipped",
+						basePath, skippedDocuments);
+			}
+		}
+
+		Map<String, Exception> unbuildableMessages = new LinkedHashMap<>();
+		for (Object document : documentToMappings.keySet()) {
+			Exception cause = unbuildable.get(document);
+			if (cause != null) {
+				unbuildableMessages.put(documentToJson.get(document), cause);
+			}
+		}
+		return unbuildableMessages;
+	}
+
+	/** The rows built for one QueryMap, one list per document (same order as documents). */
+	private static class PendingQuery {
+		private final QueryMap queryMap;
+		private final List<Object> documents;
+		private final List<List<Object[]>> rowsPerDocument;
+
+		private PendingQuery(QueryMap queryMap, List<Object> documents, List<List<Object[]>> rowsPerDocument) {
+			this.queryMap = queryMap;
+			this.documents = documents;
+			this.rowsPerDocument = rowsPerDocument;
 		}
 	}
 
