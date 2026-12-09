@@ -3,6 +3,7 @@ package org.egov.infra.mdms.repository.impl;
 import lombok.extern.slf4j.Slf4j;
 import net.minidev.json.JSONArray;
 import org.egov.common.exception.InvalidTenantIdException;
+import org.egov.common.exception.InvalidTenantIdFormatException;
 import org.egov.common.utils.MultiStateInstanceUtil;
 import org.egov.infra.mdms.config.ApplicationConfig;
 import org.egov.infra.mdms.model.Mdms;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static org.egov.common.utils.MultiStateInstanceUtil.SCHEMA_REPLACE_STRING;
 import static org.egov.infra.mdms.errors.ErrorCodes.INVALID_TENANT_ID_ERR_CODE;
 
 @Repository
@@ -91,12 +93,7 @@ public class MdmsDataRepositoryImpl implements MdmsDataRepository {
     public List<Mdms> searchV2(MdmsCriteriaV2 mdmsCriteriaV2) {
         List<Object> preparedStmtList = new ArrayList<>();
         String query = mdmsDataQueryBuilderV2.getMdmsDataSearchQuery(mdmsCriteriaV2, preparedStmtList);
-        try {
-            // Replaced schema placeholder in the query with tenant specific schema name
-            query = multiStateInstanceUtil.replaceSchemaPlaceholder(query, mdmsCriteriaV2.getTenantId());
-        } catch (InvalidTenantIdException e) {
-            throw new CustomException(INVALID_TENANT_ID_ERR_CODE, e.getMessage());
-        }
+        query = replaceSchemaPlaceholder(query, mdmsCriteriaV2.getTenantId());
         log.info("Mdms Data search query: {}", query);
         return jdbcTemplate.query(query, preparedStmtList.toArray(), mdmsDataRowMapperV2);
     }
@@ -109,12 +106,7 @@ public class MdmsDataRepositoryImpl implements MdmsDataRepository {
     public Long countV2(MdmsCriteriaV2 mdmsCriteriaV2) {
         List<Object> preparedStmtList = new ArrayList<>();
         String query = mdmsDataQueryBuilderV2.getMdmsDataCountQuery(mdmsCriteriaV2, preparedStmtList);
-        try {
-            // Replaced schema placeholder in the query with tenant specific schema name
-            query = multiStateInstanceUtil.replaceSchemaPlaceholder(query, mdmsCriteriaV2.getTenantId());
-        } catch (InvalidTenantIdException e) {
-            throw new CustomException(INVALID_TENANT_ID_ERR_CODE, e.getMessage());
-        }
+        query = replaceSchemaPlaceholder(query, mdmsCriteriaV2.getTenantId());
         log.info("Mdms Data count query: {}", query);
         return jdbcTemplate.queryForObject(query, preparedStmtList.toArray(), Long.class);
     }
@@ -127,13 +119,20 @@ public class MdmsDataRepositoryImpl implements MdmsDataRepository {
     public Map<String, Map<String, JSONArray>> search(MdmsCriteria mdmsCriteria) {
         List<Object> preparedStmtList = new ArrayList<>();
         String query = mdmsDataQueryBuilder.getMdmsDataSearchQuery(mdmsCriteria, preparedStmtList);
-        try {
-            // Replaced schema placeholder in the query with tenant specific schema name
-            query = multiStateInstanceUtil.replaceSchemaPlaceholder(query, mdmsCriteria.getTenantId());
-        } catch (InvalidTenantIdException e) {
-            throw new CustomException(INVALID_TENANT_ID_ERR_CODE, e.getMessage());
-        }
+        query = replaceSchemaPlaceholder(query, mdmsCriteria.getTenantId());
         log.info("Mdms Data search query: {}", query);
         return jdbcTemplate.query(query, preparedStmtList.toArray(), mdmsDataRowMapper);
+    }
+
+    // central instance off: plain table names and no tenantId check, as before; on: the library validates tenantId before it reaches the SQL
+    private String replaceSchemaPlaceholder(String query, String tenantId) {
+        if (!Boolean.TRUE.equals(multiStateInstanceUtil.getIsEnvironmentCentralInstance())) {
+            return query.replace(SCHEMA_REPLACE_STRING + ".", "");
+        }
+        try {
+            return multiStateInstanceUtil.replaceSchemaPlaceholder(query, tenantId);
+        } catch (InvalidTenantIdException | InvalidTenantIdFormatException e) {
+            throw new CustomException(INVALID_TENANT_ID_ERR_CODE, e.getMessage());
+        }
     }
 }

@@ -35,7 +35,10 @@ public class Producer {
      * @param value The message value to be sent to the Kafka topic.
      */
     public void push(String tenantId, String topic, Object value) {
-        String updatedTopic = multiStateInstanceUtil.getStateSpecificTopicName(tenantId, topic);
+        // tenant-prefixed topic only on a central instance; otherwise the topic as configured, like master
+        String updatedTopic = Boolean.TRUE.equals(multiStateInstanceUtil.getIsEnvironmentCentralInstance())
+                ? multiStateInstanceUtil.getStateSpecificTopicName(tenantId, topic)
+                : topic;
         log.info("The Kafka topic for the tenantId : {} is : {}", tenantId, updatedTopic);
         this.kafkaTemplate.send(updatedTopic, value);
     }
