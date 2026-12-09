@@ -7,8 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Only real form uploads may take the header path (where the body's RequestInfo.userInfo is not replaced).
- * A JSON body whose content type merely contains a form type must take the JSON path.
+ * isFormContentType: only multipart/form-data and application/x-www-form-urlencoded count as form types.
  */
 class CommonUtilsFormContentTypeTest {
 

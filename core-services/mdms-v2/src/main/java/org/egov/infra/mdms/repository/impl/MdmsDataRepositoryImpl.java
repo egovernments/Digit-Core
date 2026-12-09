@@ -124,7 +124,7 @@ public class MdmsDataRepositoryImpl implements MdmsDataRepository {
         return jdbcTemplate.query(query, preparedStmtList.toArray(), mdmsDataRowMapper);
     }
 
-    // central instance off: plain table names and no tenantId check, as before; on: the library validates tenantId before it reaches the SQL
+    // central instance off: plain table names, as before; on: the library resolves the schema from tenantId
     private String replaceSchemaPlaceholder(String query, String tenantId) {
         if (!Boolean.TRUE.equals(multiStateInstanceUtil.getIsEnvironmentCentralInstance())) {
             return query.replace(SCHEMA_REPLACE_STRING + ".", "");
