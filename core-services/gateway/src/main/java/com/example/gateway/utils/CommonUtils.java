@@ -60,7 +60,7 @@ public class CommonUtils {
         if (contentType == null) {
             return true;
         }
-        // exact type/subtype: a substring test let e.g. "application/x-www-form-urlencoded+json" skip the userInfo overwrite
+        // compare the parsed media type (type/subtype)
         try {
             MediaType mediaType = MediaType.parseMediaType(contentType);
             return MediaType.MULTIPART_FORM_DATA.equalsTypeAndSubtype(mediaType)
