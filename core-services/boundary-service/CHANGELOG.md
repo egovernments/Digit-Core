@@ -9,3 +9,4 @@ All notable changes to this module will be documented in this file.
 - `correlationId` + `tenantId` now propagated across Kafka on publish (via tracer `2.9.3-SNAPSHOT`)
 - New error codes and configurable properties added (`ApplicationProperties`, `ErrorCodes`, `application.properties`)
 - Code-review (CodeRabbit) fixes applied
+- Kafka producer `retries`, `linger.ms` and `max.block.ms` are not forced; Kafka's own defaults apply unless set (env `SPRING_KAFKA_PRODUCER_RETRIES`, `SPRING_KAFKA_PRODUCER_PROPERTIES_LINGER_MS`, `SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS`)
