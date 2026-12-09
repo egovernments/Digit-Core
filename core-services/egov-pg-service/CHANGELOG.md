@@ -3,6 +3,15 @@
 # Changelog
 All notable changes to this module will be documented in this file.
 
+## 2.9.4 - 2026-12-04
+- Security: access checks on `POST /transaction/v1/_search` (CERT-In report, CWE-639 / CWE-862 / CWE-200)
+  - `tenantId` is mandatory
+  - the caller must hold a role for the requested tenant, its state-level tenant or the central-instance tenant; SYSTEM users are exempt
+  - the request must carry the caller's user details
+  - a citizen may filter by userUuid only with their own uuid
+- Security: payer mobile number, user name and email are masked in search and `_update` responses when the caller is a citizen who is not the payer; employee responses are unchanged
+- New property `pg.search.authz.mode` (`off` | `log` | `enforce`, default `log`). In `log` mode searches that would be rejected are only logged; masking applies in `log` and `enforce`
+
 ## 2.9.3 - 2026-03-16
 - Upgraded Spring Boot version from 3.2.2 to 3.4.5 to fix HIGH/CRITICAL CVEs
 - Upgraded tracer, services-common, mdms-client, enc-client library versions

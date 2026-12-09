@@ -6,6 +6,7 @@ import org.egov.pg.TestConfiguration;
 import org.egov.pg.models.TaxAndPayment;
 import org.egov.pg.models.Transaction;
 import org.egov.pg.service.GatewayService;
+import org.egov.pg.service.TransactionAccessService;
 import org.egov.pg.service.TransactionService;
 import org.egov.pg.web.models.TransactionCriteria;
 import org.egov.pg.web.models.TransactionRequest;
@@ -50,6 +51,9 @@ public class TransactionsApiControllerTest {
 
     @MockBean
     private GatewayService gatewayService;
+
+    @MockBean
+    private TransactionAccessService transactionAccessService;
 
     private ObjectMapper mapper = new ObjectMapper();
 
