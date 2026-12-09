@@ -57,12 +57,12 @@ public class MessageService {
 
 		Message message = messages.get(0);
 		messageRepository.upsert(message.getTenant(), message.getLocale(), message.getModule(), messages, user);
-		bustCacheEntriesForMessages(tenant, messages, message.getModule());
+		bustCacheEntriesForMessages(tenant, messages);
 	}
 
-	public void create(Tenant tenant, List<Message> messages, String module, AuthenticatedUser user) {
+	public void create(Tenant tenant, List<Message> messages, AuthenticatedUser user) {
 		messageRepository.save(messages, user);
-		bustCacheEntriesForMessages(tenant, messages, module );
+		bustCacheEntriesForMessages(tenant, messages);
 	}
 
 	public void updateMessagesForModule(Tenant tenant, List<Message> messages, AuthenticatedUser user) {
@@ -71,7 +71,7 @@ public class MessageService {
 		}
 		final Message message = messages.get(0);
 		messageRepository.update(message.getTenant(), message.getLocale(), message.getModule(), messages, user);
-		bustCacheEntriesForMessages(tenant, messages, message.getModule());
+		bustCacheEntriesForMessages(tenant, messages);
 	}
 
 	public void bustCache() {
@@ -143,21 +143,25 @@ public class MessageService {
 		final Map<Tenant, List<MessageIdentity>> tenantToMessageIdentitiesMap = messageIdentities.stream()
 				.collect(Collectors.groupingBy(MessageIdentity::getTenant));
 		tenantToMessageIdentitiesMap.keySet()
-				.forEach(tenant -> {
-                    String module = tenantToMessageIdentitiesMap.get(tenant).get(0).getModule();
-                    deleteMessagesForGivenTenant(tenantToMessageIdentitiesMap, tenant, module);
-                });
+				.forEach(tenant -> deleteMessagesForGivenTenant(tenantToMessageIdentitiesMap, tenant));
 	}
 
-	private void bustCacheEntriesForMessages(Tenant tenant, List<Message> messages, String module) {
+	private void bustCacheEntriesForMessages(Tenant tenant, List<Message> messages) {
 		final List<MessageIdentity> messageIdentities = messages.stream().map(Message::getMessageIdentity)
 				.collect(Collectors.toList());
-		bustCacheEntriesForMessageIdentities(tenant, messageIdentities, module);
+		bustCacheEntriesForMessageIdentities(tenant, messageIdentities);
 	}
 
-	private void bustCacheEntriesForMessageIdentities(Tenant tenant, List<MessageIdentity> messageIdentities, String module) {
+	private void bustCacheEntriesForMessageIdentities(Tenant tenant, List<MessageIdentity> messageIdentities) {
 		messageIdentities.stream().map(MessageIdentity::getLocale).distinct()
-				.forEach(locale -> bustCacheEntry(tenant, locale, module));
+				.forEach(locale -> bustCacheEntry(tenant, locale, moduleToBust(messageIdentities, locale)));
+	}
+
+	/** The one module written for this locale, or null (clear every module key) when the write spans several. */
+	private String moduleToBust(List<MessageIdentity> messageIdentities, String locale) {
+		final Set<String> modules = messageIdentities.stream().filter(identity -> Objects.equals(locale, identity.getLocale()))
+				.map(MessageIdentity::getModule).collect(Collectors.toSet());
+		return modules.size() == 1 ? modules.iterator().next() : null;
 	}
 
 	private void bustCacheEntry(Tenant tenant, String locale, String module) {
@@ -179,13 +183,13 @@ public class MessageService {
 	}
 
 	private void deleteMessagesForGivenTenant(Map<Tenant, List<MessageIdentity>> tenantToMessageIdentitiesMap,
-			Tenant tenant, String module) {
+			Tenant tenant) {
 		final List<MessageIdentity> messageIdentitiesForGivenTenant = tenantToMessageIdentitiesMap.get(tenant);
 		final Map<String, List<MessageIdentity>> localeToMessageIdentitiesMap = messageIdentitiesForGivenTenant.stream()
 				.collect(Collectors.groupingBy(MessageIdentity::getLocale));
 		localeToMessageIdentitiesMap.keySet()
 				.forEach(locale -> deleteMessagesForGivenLocale(tenant, localeToMessageIdentitiesMap, locale));
-		bustCacheEntriesForMessageIdentities(tenant, messageIdentitiesForGivenTenant, module);
+		bustCacheEntriesForMessageIdentities(tenant, messageIdentitiesForGivenTenant);
 	}
 
 	private void deleteMessagesForGivenLocale(Tenant tenant,

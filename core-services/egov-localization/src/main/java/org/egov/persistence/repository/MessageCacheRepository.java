@@ -20,7 +20,7 @@ public class MessageCacheRepository {
 	private static final String MESSAGES_HASH_KEY = "messages";
 	private static final String COMPUTED_MESSAGES_HASH_KEY = "computedMessages";
 	/** Largest serialised cache entry to read or write, in bytes. 0 disables the cap. */
-	@org.springframework.beans.factory.annotation.Value("${localization.cache.max.entry.bytes:10485760}")
+	@org.springframework.beans.factory.annotation.Value("${localization.cache.max.entry.bytes:0}")
 	private long maxCacheEntryBytes;
 
 	private StringRedisTemplate stringRedisTemplate;
@@ -60,17 +60,24 @@ public class MessageCacheRepository {
 
     private void bustRawMessagesCacheEntry(String locale, Tenant tenant, String updatedModule) {
 
+        // A search without a module is cached under <locale>:<tenant>; every write clears it, as master does
+        stringRedisTemplate.opsForHash().delete(MESSAGES_HASH_KEY, getKey(locale, tenant.getTenantId(), null));
+
         // Fetch all keys inside "messages" hash
         var allKeys = stringRedisTemplate.opsForHash().keys(MESSAGES_HASH_KEY);
 
         if (allKeys == null) return;
+
+        // No single module (several written, or none): clear every module key of this locale and tenant
+        boolean anyModule = updatedModule == null || updatedModule.isBlank();
+        String tenantPrefix = getKey(locale, tenant.getTenantId(), null) + ":";
 
         for (Object keyObj : allKeys) {
             String key = keyObj.toString();
 
             // key format: <locale>:<tenant>:<module or modules>
             // we clear any key where modules contain updatedModule
-            if (key.contains(updatedModule)) {
+            if (anyModule ? key.startsWith(tenantPrefix) : key.contains(updatedModule)) {
                 stringRedisTemplate.opsForHash().delete(MESSAGES_HASH_KEY, key);
             }
         }
@@ -145,12 +152,15 @@ public class MessageCacheRepository {
 		final MessageCacheEntry messageCacheEntry = new MessageCacheEntry(messages);
 		try {
 			final String cacheEntry = objectMapper.writeValueAsString(messageCacheEntry);
-			final long sizeBytes = cacheEntry.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-			if (maxCacheEntryBytes > 0 && sizeBytes > maxCacheEntryBytes) {
-				// Never create the hazard in the first place.
-				logger.warn("Not caching localisation entry {} in {}: {} bytes exceeds the {} byte limit",
-						messageKey, hashKey, sizeBytes, maxCacheEntryBytes);
-				return;
+			// Cap off (0): skip the byte count, it would copy the whole entry for nothing.
+			if (maxCacheEntryBytes > 0) {
+				final long sizeBytes = cacheEntry.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+				if (sizeBytes > maxCacheEntryBytes) {
+					// Never create the hazard in the first place.
+					logger.warn("Not caching localisation entry {} in {}: {} bytes exceeds the {} byte limit",
+							messageKey, hashKey, sizeBytes, maxCacheEntryBytes);
+					return;
+				}
 			}
 			stringRedisTemplate.opsForHash().put(hashKey, messageKey, cacheEntry);
 		} catch (JsonProcessingException e) {

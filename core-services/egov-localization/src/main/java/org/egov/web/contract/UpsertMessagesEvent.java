@@ -36,6 +36,12 @@ public class UpsertMessagesEvent {
 
 	private List<MessagePayload> messages;
 
+	/**
+	 * Epoch millis after which the waiting caller has given up and written directly, so the
+	 * consumer must skip the record. Null (record from an older build) means no deadline.
+	 */
+	private Long deadlineMs;
+
 	@Data
 	@Builder
 	@NoArgsConstructor

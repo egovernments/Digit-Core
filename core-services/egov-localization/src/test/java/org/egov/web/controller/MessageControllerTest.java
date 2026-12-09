@@ -107,7 +107,7 @@ public class MessageControllerTest {
             .andExpect(content().contentType(MediaType.APPLICATION_JSON_UTF8))
             .andExpect(content().json(getFileContents("messagesResponse.json")));
 
-        verify(messageService).create(eq(defaultTenant), anyList(), anyString(), eq(new AuthenticatedUser(1L)));
+        verify(messageService).create(eq(defaultTenant), anyList(), eq(new AuthenticatedUser(1L)));
     }
 
     @Test

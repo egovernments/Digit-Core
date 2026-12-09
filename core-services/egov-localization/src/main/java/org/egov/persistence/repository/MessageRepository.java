@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 public class MessageRepository {
 
 	/** Max rows a module-absent search may load. 0 disables the guard. */
-	@org.springframework.beans.factory.annotation.Value("${localization.search.module.absent.max.messages:200000}")
+	@org.springframework.beans.factory.annotation.Value("${localization.search.module.absent.max.messages:0}")
 	private long moduleAbsentMaxMessages;
 
 	/**

@@ -61,23 +61,54 @@ public class LocalizationUpsertListener implements BatchMessageListener<String, 
 	public void onMessage(List<ConsumerRecord<String, Object>> records) {
 		long start = System.currentTimeMillis();
 		int applied = 0;
+		int failed = 0;
+		int expired = 0;
 		for (ConsumerRecord<String, Object> record : records) {
-			// NOTE: exceptions are deliberately NOT swallowed here.
-			//
-			// An earlier version caught per record and continued. With AckMode.BATCH that
-			// commits the offset for a record that was never applied - a write is lost
-			// silently, after the caller already received a 200. Letting it propagate
-			// makes the container redeliver the batch instead. That is safe because upsert
-			// is idempotent on the (tenantid, locale, module, code) unique constraint, so
-			// re-applying an already-written record is a no-op.
-			applyOne(record.value());
-			applied++;
-			// Tell the waiting caller the write is COMMITTED. Sent only after applyOne
-			// returns, so the reply cannot outrun the transaction.
-			reply(record, "OK");
+			// Every record is handled on its own, so one bad record cannot fail, delay or
+			// re-run the other records of the poll, and the queue keeps moving. A failed
+			// record is NOT acked as OK: its caller gets an error reply and writes directly,
+			// so no write is lost behind a 200. Safe to apply again later because upsert is
+			// idempotent on the (tenantid, locale, module, code) unique constraint.
+			try {
+				UpsertMessagesEvent event = toEvent(record.value());
+				if (isExpired(event)) {
+					// The caller timed out and wrote directly; applying this now could put an
+					// old text over a newer one. Nobody is waiting, so no reply.
+					expired++;
+					log.warn("Skipping expired queued localisation upsert: key={} deadline={}", record.key(),
+							event.getDeadlineMs());
+					continue;
+				}
+				applyOne(event);
+				applied++;
+				// Tell the waiting caller the write is COMMITTED. Sent only after applyOne
+				// returns, so the reply cannot outrun the transaction.
+				reply(record, "OK");
+			} catch (Exception e) {
+				failed++;
+				log.error("Queued localisation upsert failed: key={}", record.key(), e);
+				reply(record, "ERROR: " + e.getClass().getSimpleName() + ": " + abbreviate(e.getMessage()));
+			}
 		}
-		log.info("Applied queued localisation upserts: records={} ok={} in {}ms",
-				records.size(), applied, System.currentTimeMillis() - start);
+		log.info("Applied queued localisation upserts: records={} ok={} failed={} expired={} in {}ms",
+				records.size(), applied, failed, expired, System.currentTimeMillis() - start);
+	}
+
+	private UpsertMessagesEvent toEvent(Object value) {
+		// A payload that could not be deserialised arrives as null (ErrorHandlingDeserializer).
+		UpsertMessagesEvent event = value == null ? null : objectMapper.convertValue(value, UpsertMessagesEvent.class);
+		if (event == null) {
+			throw new IllegalArgumentException("Queued localisation upsert could not be read");
+		}
+		return event;
+	}
+
+	private boolean isExpired(UpsertMessagesEvent event) {
+		return event.getDeadlineMs() != null && System.currentTimeMillis() > event.getDeadlineMs();
+	}
+
+	private static String abbreviate(String text) {
+		return text == null || text.length() <= 200 ? text : text.substring(0, 200);
 	}
 
 	/**
@@ -101,17 +132,21 @@ public class LocalizationUpsertListener implements BatchMessageListener<String, 
 		if (replyTopic == null) {
 			return; // fire-and-forget caller; nothing is waiting
 		}
-		Header correlation = record.headers().lastHeader(KafkaHeaders.CORRELATION_ID);
-		String topic = new String(replyTopic.value(), StandardCharsets.UTF_8);
-		ProducerRecord<String, Object> out = new ProducerRecord<>(topic, null, record.key(), outcome);
-		if (correlation != null) {
-			out.headers().add(KafkaHeaders.CORRELATION_ID, correlation.value());
+		try {
+			Header correlation = record.headers().lastHeader(KafkaHeaders.CORRELATION_ID);
+			String topic = new String(replyTopic.value(), StandardCharsets.UTF_8);
+			ProducerRecord<String, Object> out = new ProducerRecord<>(topic, null, record.key(), outcome);
+			if (correlation != null) {
+				out.headers().add(KafkaHeaders.CORRELATION_ID, correlation.value());
+			}
+			kafkaTemplate.getIfAvailable().send(out);
+		} catch (Exception e) {
+			// The write is already done (or failed); a lost reply only makes the caller time out and write directly.
+			log.warn("Could not send the reply for queued localisation upsert key={}: {}", record.key(), e.toString());
 		}
-		kafkaTemplate.getIfAvailable().send(out);
 	}
 
-	private void applyOne(Object value) {
-		UpsertMessagesEvent event = objectMapper.convertValue(value, UpsertMessagesEvent.class);
+	private void applyOne(UpsertMessagesEvent event) {
 		if (event.getMessages() == null || event.getMessages().isEmpty()) {
 			return;
 		}
