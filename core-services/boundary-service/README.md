@@ -153,7 +153,8 @@ java -jar target/boundary-service-1.0.2.jar
 | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/postgres` | PostgreSQL connection (used for validation/search **reads** only) |
 | `spring.flyway.enabled` | `false` | Enable to run DB migrations on startup |
 | `spring.kafka.bootstrap-servers` | `localhost:9092` | Kafka brokers used by the producer. In DIGIT deployments the common Helm chart injects `SPRING_KAFKA_BOOTSTRAP_SERVERS`. |
-| `spring.kafka.producer.properties.max.block.ms` | `15000` | Bounds how long a synchronous publish blocks if the broker is unreachable, so an outage fails fast (as a transient error the caller retries) instead of tying up request threads. |
+| `spring.kafka.producer.properties.max.block.ms` | not set (Kafka default `60000`) | Bounds how long a synchronous publish blocks if the broker is unreachable. Set it lower (env `SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS`, e.g. `15000`) so an outage fails fast (as a transient error the caller retries) instead of tying up request threads. |
+| `spring.kafka.producer.retries` / `spring.kafka.producer.properties.linger.ms` | not set (Kafka defaults) | Set per environment if needed (env `SPRING_KAFKA_PRODUCER_RETRIES`, `SPRING_KAFKA_PRODUCER_PROPERTIES_LINGER_MS`). |
 | `kafka.topics.create.boundary.relationship` | `save-boundary-relationship` | Topic for **single** relationship create only (single-object payload), consumed by `egov-persister`. |
 | `kafka.topics.bulk.create.boundary.relationship.job` | `boundary-relationship-bulk-create-job` | **Dedicated** topic for `/bulk/_create`; carries one **array** message per batch (`$.BoundaryRelationship.*`), kept separate from the single-create topic because the array and single-object shapes cannot share a topic. |
 | `boundary.bulk.max.size` | `100` | Max records accepted by `/bulk/_create` (enforced in-service; keep ≥ the caller's chunk size). |
