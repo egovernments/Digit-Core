@@ -5,6 +5,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.egov.user.config.UserServiceConstants.USER_CLIENT_ID;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -41,22 +42,17 @@ import org.egov.user.persistence.dto.FailedLoginAttempt;
 import org.egov.user.persistence.repository.FileStoreRepository;
 import org.egov.user.persistence.repository.OtpRepository;
 import org.egov.user.persistence.repository.UserRepository;
+import org.egov.user.security.oauth2.custom.RegistrationTokenIssuer;
 import org.egov.user.web.contract.Otp;
 import org.egov.user.web.contract.OtpValidateRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.common.OAuth2AccessToken;
 import org.springframework.security.oauth2.common.exceptions.OAuth2Exception;
 import org.springframework.security.oauth2.provider.token.TokenStore;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
-import org.springframework.web.client.RestTemplate;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -75,9 +71,6 @@ public class UserService {
     private EncryptionDecryptionUtil encryptionDecryptionUtil;
     private TokenStore tokenStore;
 
-    @Value("${egov.user.host}")
-    private String userHost;
-
     @Value("${account.unlock.cool.down.period.minutes}")
     private Long accountUnlockCoolDownPeriod;
 
@@ -94,9 +87,6 @@ public class UserService {
     @Value("${egov.user.pwd.pattern}")
     private String pwdRegex;
 
-    @Value("${egov.user.oauth.client.basic.auth:ZWdvdi11c2VyLWNsaWVudDo=}")
-    private String oauthClientBasicAuth;
-
     @Value("${egov.user.pwd.pattern.min.length}")
     private Integer pwdMinLength;
 
@@ -107,7 +97,7 @@ public class UserService {
     private String defaultCountryCode;
 
     @Autowired
-    private RestTemplate restTemplate;
+    private RegistrationTokenIssuer registrationTokenIssuer;
 
     @Autowired
     private NotificationUtil notificationUtil;
@@ -337,30 +327,33 @@ public class UserService {
     public Object registerWithLogin(User user, RequestInfo requestInfo) {
         user.setActive(true);
         createCitizen(user, requestInfo);
-        return getAccess(user, user.getOtpReference());
+        return getAccess(user);
     }
 
-    private Object getAccess(User user, String password) {
+    /**
+     * Issues the access token for a citizen just created by registerWithLogin. The OTP was already
+     * validated (and consumed) while creating the user, so the token is created in-process rather than
+     * by calling /user/oauth/token, which always validates credentials.
+     */
+    private Object getAccess(User user) {
         log.info("Fetch access token for register with login flow");
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
-            headers.set("Authorization", "Basic " + oauthClientBasicAuth);
-            MultiValueMap<String, String> map = new LinkedMultiValueMap<>();
-            map.add("username", user.getUsername());
-            if (!isEmpty(password))
-                map.add("password", password);
-            else
-                map.add("password", user.getPassword());
-            map.add("grant_type", "password");
-            map.add("scope", "read");
-            map.add("tenantId", user.getTenantId());
-            map.add("isInternal", "true");
-            map.add("userType", UserType.CITIZEN.name());
+            User registeredUser = getUniqueUser(user.getUsername(), user.getTenantId(), UserType.CITIZEN);
 
-            HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<MultiValueMap<String, String>>(map,
-                    headers);
-            return restTemplate.postForEntity(userHost + "/user/oauth/token", request, Map.class).getBody();
+            List<org.egov.common.contract.request.Role> contractRoles = new ArrayList<>();
+            if (registeredUser.getRoles() != null) {
+                for (org.egov.user.domain.model.Role role : registeredUser.getRoles())
+                    contractRoles.add(org.egov.common.contract.request.Role.builder()
+                            .code(role.getCode()).name(role.getName()).build());
+            }
+            org.egov.common.contract.request.User userInfo = org.egov.common.contract.request.User.builder()
+                    .uuid(registeredUser.getUuid())
+                    .type(registeredUser.getType() != null ? registeredUser.getType().name() : null)
+                    .roles(contractRoles).build();
+            RequestInfo selfRequestInfo = RequestInfo.builder().userInfo(userInfo).build();
+            registeredUser = encryptionDecryptionUtil.decryptObject(registeredUser, "UserSelf", User.class, selfRequestInfo);
+
+            return registrationTokenIssuer.issueToken(registeredUser, user.getTenantId());
 
         } catch (Exception e) {
             log.error("Error occurred while logging-in via register flow", e);

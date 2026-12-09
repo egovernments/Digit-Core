@@ -84,6 +84,8 @@ public class AppProperties {
 
     private final Boolean isEnvironmentCentralInstance;
 
+    private final String pgSearchAuthzMode;
+
     @Autowired
     public AppProperties(Environment environment){
         this.earlyReconcileJobRunInterval = Integer.valueOf(environment.getRequiredProperty("pg.earlyReconcileJobRunInterval.mins"));
@@ -121,6 +123,7 @@ public class AppProperties {
         this.egovPgReconciliationSystemUserUuid = environment.getRequiredProperty("egov.pg.reconciliation.system.user.uuid");
         this.stateLevelTenantLength = Integer.parseInt(environment.getRequiredProperty("state.level.tenantid.length"));
         this.isEnvironmentCentralInstance = Boolean.parseBoolean(environment.getRequiredProperty("is.environment.central.instance"));
+        this.pgSearchAuthzMode = environment.getProperty("pg.search.authz.mode", "log");
     }
 
 }
