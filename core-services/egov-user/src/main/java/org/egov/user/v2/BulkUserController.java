@@ -91,6 +91,8 @@ public class BulkUserController {
                 .createResponseInfoFromRequestInfo(requestInfo, success);
         Map<String, Object> body = new HashMap<>();
         body.put("ResponseInfo", responseInfo);
+        // passwords are never returned; callers read id, uuid and username
+        users.forEach(u -> u.setPassword(null));
         body.put("users", users);
         // Per-user failure info — code + message + username. Callers correlate by username.
         body.put("errors", errors);
