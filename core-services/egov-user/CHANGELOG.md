@@ -7,6 +7,8 @@ All notable changes to this module will be documented in this file.
 - **Bulk criteria on user search** — `POST /_search` and `/v1/_search` accept new `userNames` and `mobileNumbers` list fields. When populated, the query switches from `WHERE username = ?` to `WHERE username IN (?, ?, ...)` (same for `mobilenumber`). Encryption of list values is bulk-batched — one enc-service call per non-empty list — so HRMS's per-employee existence check collapses from N HTTP round-trips into one. Backward compatible: scalar `userName`/`mobileNumber` still work; if both scalar and list forms are set for the same field, the list wins and a warning is logged.
 - **SSO / OIDC login** — `jwt_exchange` grant: validates an IdP-issued JWT (providers from MDMS `SSO.IdentityProviders` or static config), links the IdP identity to an eg_user record and can create the employee through HRMS on first login. Off by default (`auth.oidc.enabled=false`). New columns `idpissuer`, `idpsubject`, `authprovider` on `eg_user` and new table `eg_user_idp_details` (Flyway `V20260310120000`).
 - Fixed a null correlation id in the `jwt_exchange` flow.
+- SSO: a role change at login updates the stored user from its decrypted copy
+- SSO: new users are created in HRMS with the login tenant on the caller roles
 
 ## 1.3.0 - 2026-11-12
 - Standardized user-search query building on prepared-statement parameter binding; fuzzy-name (`fuzzyLogic: true`) search now binds the LIKE pattern as a parameter.

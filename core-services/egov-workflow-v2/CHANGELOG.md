@@ -8,6 +8,8 @@ All notable changes to this module will be documented in this file.
 - Upgraded tracer, services-common, mdms-client, enc-client library versions
 - Upgraded PostgreSQL driver from 42.7.1 to 42.7.4
 - Removed hardcoded log4j2.version override (now managed by Spring Boot)
+- Central instance support, off by default: topic names and migration per state schema (`IS_ENVIRONMENT_CENTRAL_INSTANCE`)
+- With no `SCHEMA_NAME`, `migrate.sh` runs Flyway on `DB_URL` as on master
 
 ## 2.9.1-HOTFIX - 2024-05-28
 - Added missing underscore character in the table name in EscalationQueryBuilder.java & EscalationQueryBuilderTest.java
