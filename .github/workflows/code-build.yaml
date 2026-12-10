@@ -311,9 +311,10 @@ jobs:
   # Resolve the build matrix: every service when all_services is on, else the one
   # picked. Read from the branch being built so new services need no re-sync.
   resolve:
-    # Repo switch DELIVERY_MODE=automatic enables auto build+deliver on a push; manual (default)
-    # means a merge does nothing (you still dispatch builds by hand). Dispatch always runs.
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.DELIVERY_MODE == 'automatic' }}
+    # Repo switch DELIVERY_MODE: automatic = auto build+deliver on push; build = auto build+scan
+    # on push but NEVER deliver (deliver gate below stays automatic-only); manual/unset = a merge
+    # does nothing (dispatch builds by hand). Dispatch always runs regardless.
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.DELIVERY_MODE == 'automatic' || vars.DELIVERY_MODE == 'build' }}
     runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
     outputs:
       services: ${{ steps.list.outputs.services }}
@@ -409,6 +410,9 @@ jobs:
       # (on its ruleset bypass) where github-actions[bot] is blocked. Unset → GITHUB_TOKEN.
       build_app_client_id: ${{ secrets.BUILD_APP_CLIENT_ID }}
       build_app_private_key: ${{ secrets.BUILD_APP_PRIVATE_KEY }}
+      # Streams each code/image scan (findings + score + gate) to the central security
+      # dashboard. Org-level secret; ingest is skipped when it is unset.
+      dashboard_ingest_token: ${{ secrets.DASHBOARD_INGEST_TOKEN }}
   # Deliver: on a develop/master build, promote each built service to its env's Kargo
   # stage. No-op unless KARGO_STAGES is set. Auto-promotes to DEV (unified-dev).
   deliver:
