@@ -1,0 +1,1 @@
+{"service": "internal-gateway", "build_id": "48604241835", "scanned_at": "2026-12-10T17:28:45Z", "branch": "develop", "commit": "43c79e5c5127b9942447d7de00add93e79cf8a37", "actor": "shivam-eGov", "status": "image-pending", "score": 10, "code": {"critical": 0, "high": 0, "medium": 1, "total": 1, "secrets": 0, "score": 10, "gate": "pass"}, "image": null, "build_count": 1}
