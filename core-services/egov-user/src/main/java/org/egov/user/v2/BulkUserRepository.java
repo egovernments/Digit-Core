@@ -17,6 +17,7 @@ import org.egov.user.domain.model.enums.BloodGroup;
 import org.egov.user.domain.model.enums.Gender;
 import org.egov.user.domain.model.enums.GuardianRelation;
 import org.egov.user.domain.model.enums.UserType;
+import org.egov.user.persistence.repository.RoleRepository;
 import org.egov.user.repository.builder.RoleQueryBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,6 +25,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -40,6 +42,7 @@ public class BulkUserRepository {
 
     private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
     private final JdbcTemplate jdbcTemplate;
+    private final RoleRepository roleRepository;                       // v1 bean, reused
 
     private static final String SELECT_EXISTING_USERNAMES =
             "SELECT username FROM eg_user " +
@@ -67,24 +70,19 @@ public class BulkUserRepository {
 
     @Autowired
     public BulkUserRepository(NamedParameterJdbcTemplate namedParameterJdbcTemplate,
-                              JdbcTemplate jdbcTemplate) {
+                              JdbcTemplate jdbcTemplate,
+                              RoleRepository roleRepository) {
         this.namedParameterJdbcTemplate = namedParameterJdbcTemplate;
         this.jdbcTemplate = jdbcTemplate;
+        this.roleRepository = roleRepository;
     }
 
     /**
-     * One SQL SELECT that returns which of the given users' usernames already exist
-     * in eg_user, matched by (tenantId, type). Assumes the whole batch shares one
-     * (tenantId, type) — validated by the caller.
+     * One SQL SELECT that returns which of the given usernames already exist
+     * in eg_user for one (tenantId, type). The caller groups the batch by (tenantId, type).
      */
-    public Set<String> findExistingUsernames(List<User> users, String stateTenant) {
-        if (users == null || users.isEmpty()) return Collections.emptySet();
-
-        Set<String> usernames = users.stream()
-                .map(User::getUsername)
-                .collect(Collectors.toSet());
-        String tenantId = stateTenant != null ? stateTenant : users.get(0).getTenantId();
-        String type = users.get(0).getType() == null ? "" : users.get(0).getType().toString();
+    public Set<String> findExistingUsernames(Set<String> usernames, String tenantId, String type) {
+        if (usernames == null || usernames.isEmpty()) return Collections.emptySet();
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("tenantId", tenantId)
@@ -98,9 +96,23 @@ public class BulkUserRepository {
     }
 
     /**
+     * Returns which of the given role codes exist in MDMS for the state tenant.
+     * Same lookup as v1 {@code UserRepository.create}, one call for many codes.
+     */
+    public Set<String> findValidRoleCodes(Set<String> roleCodes, String stateTenant) {
+        if (roleCodes == null || roleCodes.isEmpty()) return Collections.emptySet();
+
+        return roleRepository.findRolesByCode(roleCodes, stateTenant).stream()
+                .map(Role::getCode)
+                .collect(Collectors.toSet());
+    }
+
+    /**
      * Bulk-create the given users. On return each user has its id and uuid populated.
      * Two batch SQL statements: INSERT INTO eg_user, then INSERT INTO eg_userrole_v1.
+     * Both run in one transaction, so a failed role insert leaves no user behind without roles.
      */
+    @Transactional
     public void createBulk(List<User> users) {
         if (users == null || users.isEmpty()) return;
 

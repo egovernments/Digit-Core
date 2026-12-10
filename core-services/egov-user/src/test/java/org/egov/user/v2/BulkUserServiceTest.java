@@ -7,7 +7,6 @@ import org.egov.user.domain.model.enums.UserType;
 import org.egov.user.domain.service.utils.EncryptionDecryptionUtil;
 import org.egov.user.domain.service.utils.UserUtils;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
@@ -27,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyList;
+import static org.mockito.Matchers.anySet;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -69,7 +69,7 @@ public class BulkUserServiceTest {
                 .thenAnswer(inv -> inv.getArguments()[0]);
         when(passwordEncoder.encode(anyString())).thenAnswer(inv -> "hashed-" + inv.getArguments()[0]);
         // uniqueness: default = no existing users in DB
-        when(bulkUserRepository.findExistingUsernames(anyList(), anyString())).thenReturn(Collections.emptySet());
+        when(bulkUserRepository.findExistingUsernames(anySet(), anyString(), anyString())).thenReturn(Collections.emptySet());
         // createBulk: stamps a fake id on each user
         doAnswer(inv -> {
             List<User> users = (List<User>) inv.getArguments()[0];
@@ -85,7 +85,7 @@ public class BulkUserServiceTest {
 
         assertThat(result.users).isEmpty();
         assertThat(result.errors).isEmpty();
-        verify(bulkUserRepository, never()).findExistingUsernames(anyList(), anyString());
+        verify(bulkUserRepository, never()).findExistingUsernames(anySet(), anyString(), anyString());
         verify(bulkUserRepository, never()).createBulk(anyList());
     }
 
@@ -127,7 +127,7 @@ public class BulkUserServiceTest {
     public void duplicate_username_against_db_is_dropped_from_batch() {
         Set<String> existing = new HashSet<>();
         existing.add("emp_2");
-        when(bulkUserRepository.findExistingUsernames(anyList(), anyString())).thenReturn(existing);
+        when(bulkUserRepository.findExistingUsernames(anySet(), anyString(), anyString())).thenReturn(existing);
 
         List<User> incoming = Arrays.asList(user("emp_1"), user("emp_2"), user("emp_3"));
 
@@ -149,8 +149,6 @@ public class BulkUserServiceTest {
         assertThat((String) err.get("message")).contains("already exists");
     }
 
-    // Not true today: an in-batch duplicate shares its username with the saved first copy, so it is dropped with no error entry
-    @Ignore
     @Test
     public void duplicate_within_batch_keeps_first_drops_rest() {
         List<User> incoming = Arrays.asList(
@@ -216,8 +214,8 @@ public class BulkUserServiceTest {
 
         // exactly one encrypt call for the whole list
         verify(encryptionDecryptionUtil, times(1)).encryptObject(anyList(), eq("User"), eq(User.class));
-        // exactly one uniqueness SQL for the whole list
-        verify(bulkUserRepository, times(1)).findExistingUsernames(anyList(), anyString());
+        // exactly one uniqueness SQL for the whole list (one tenant, one type)
+        verify(bulkUserRepository, times(1)).findExistingUsernames(anySet(), anyString(), anyString());
         // exactly one bulk INSERT
         verify(bulkUserRepository, times(1)).createBulk(anyList());
     }

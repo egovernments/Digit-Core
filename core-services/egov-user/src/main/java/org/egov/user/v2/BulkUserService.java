@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.utils.MultiStateInstanceUtil;
 import org.egov.tracer.model.CustomException;
+import org.egov.user.domain.model.Role;
 import org.egov.user.domain.model.User;
 import org.egov.user.domain.service.utils.EncryptionDecryptionUtil;
 import org.egov.user.domain.service.utils.UserUtils;
@@ -34,7 +35,8 @@ import lombok.extern.slf4j.Slf4j;
  * <ol>
  *   <li>sanitize + enrich (null out server-owned fields, apply defaults)</li>
  *   <li>bulk PII encrypt (one call to enc-service)</li>
- *   <li>bulk uniqueness check (one SQL for the whole batch)</li>
+ *   <li>bulk uniqueness check (one SQL per (tenant, type) in the batch)</li>
+ *   <li>role check against MDMS (one call per state tenant)</li>
  *   <li>parallel BCrypt on survivors (fixed thread pool)</li>
  *   <li>batch INSERT eg_user + batch INSERT eg_userrole_v1</li>
  *   <li>bulk PII decrypt (one call to enc-service)</li>
@@ -77,7 +79,7 @@ public class BulkUserService {
     /**
      * Result of a bulk create call. Users successfully created appear first in
      * {@link #users} with id/uuid populated. Users that were dropped by dedup
-     * (either against the DB or in-batch) appear in {@link #users} with
+     * (either against the DB or in-batch) or by the role check appear in {@link #users} with
      * id=null AND have a matching per-row entry in {@link #errors}. Callers
      * correlate by username.
      */
@@ -107,7 +109,6 @@ public class BulkUserService {
         long t0 = System.currentTimeMillis();
 
         // 1. sanitize + enrichCreate: server owns id/uuid/audit; caller cannot set them.
-        String stateTenant = multiStateInstanceUtil.getStateLevelTenant(incoming.get(0).getTenantId());
         Long loggedInUserId = requestInfo != null && requestInfo.getUserInfo() != null
                 ? requestInfo.getUserInfo().getId() : null;
         String loggedInUserUuid = requestInfo != null && requestInfo.getUserInfo() != null
@@ -121,6 +122,8 @@ public class BulkUserService {
             u.setCreatedDate(now);
             u.setLastModifiedBy(loggedInUserId);
             u.setLastModifiedDate(now);
+            // the insert writes createdby/lastmodifiedby from loggedInUserId, same as v1
+            u.setLoggedInUserId(loggedInUserId);
             if (u.getActive() == null) u.setActive(true);
             if (u.getTenantId() != null) {
                 u.setTenantId(userUtils.getStateLevelTenantForCitizen(u.getTenantId(), u.getType()));
@@ -132,30 +135,36 @@ public class BulkUserService {
                 .encryptObject(incoming, "User", User.class);
         long tEnc = System.currentTimeMillis();
 
-        // 3. bulk uniqueness check: one SQL for the whole batch, then also
+        // 3. bulk uniqueness check: one SQL per (tenant, type) group, then also
         //    dedup within the batch itself. Keep the FIRST occurrence of each key.
-        //    Track each dedup reason per-username so callers see WHY the row was dropped.
-        Set<String> existingUsernames = bulkUserRepository.findExistingUsernames(encrypted, stateTenant);
+        //    Then the role check. Track each reason per row so callers see WHY the row was dropped.
+        Set<String> existingKeys = findExistingKeys(encrypted);
+        java.util.Map<String, Set<String>> validRoleCodes = findValidRoleCodes(encrypted);
         long tUniq = System.currentTimeMillis();
 
         Set<String> takenKeys = new HashSet<>();
         List<User> survivors = new ArrayList<>();
-        // dedupReasonByEncryptedUsername: encrypted username -> [code, dedupReasonTag]
+        // reasonByRow: row index -> [code, reasonTag, invalid role codes (INVALID_ROLE only)]
         // The final message (including the plaintext username value) is built later
         // where the plaintext is available. See error-construction block below.
-        java.util.Map<String, String[]> dedupReasonByEncryptedUsername = new HashMap<>();
-        for (User u : encrypted) {
-            if (existingUsernames.contains(u.getUsername())) {
+        java.util.Map<Integer, String[]> reasonByRow = new HashMap<>();
+        for (int i = 0; i < encrypted.size(); i++) {
+            User u = encrypted.get(i);
+            String key = keyOf(u);
+            if (existingKeys.contains(key)) {
                 log.debug("Skipping duplicate (already exists in DB): {}", u.getUsername());
-                dedupReasonByEncryptedUsername.put(u.getUsername(),
-                        new String[]{"EGOV_USER_V2_BULK_USERNAME_ALREADY_EXISTS_IN_DB", "DB_DUP"});
+                reasonByRow.put(i, new String[]{"EGOV_USER_V2_BULK_USERNAME_ALREADY_EXISTS_IN_DB", "DB_DUP"});
                 continue;
             }
-            String key = keyOf(u);
             if (!takenKeys.add(key)) {
                 log.debug("Skipping duplicate within batch: {}", u.getUsername());
-                dedupReasonByEncryptedUsername.put(u.getUsername(),
-                        new String[]{"EGOV_USER_V2_BULK_USERNAME_DUPLICATE_IN_REQUEST", "BATCH_DUP"});
+                reasonByRow.put(i, new String[]{"EGOV_USER_V2_BULK_USERNAME_DUPLICATE_IN_REQUEST", "BATCH_DUP"});
+                continue;
+            }
+            String invalidRoles = findInvalidRoles(u, validRoleCodes);
+            if (invalidRoles != null) {
+                log.debug("Skipping user with invalid role code(s) {}: {}", invalidRoles, u.getUsername());
+                reasonByRow.put(i, new String[]{"EGOV_USER_V2_BULK_INVALID_ROLE", "INVALID_ROLE", invalidRoles});
                 continue;
             }
             survivors.add(u);
@@ -198,10 +207,10 @@ public class BulkUserService {
         }
         for (int i = 0; i < incoming.size(); i++) {
             User original = incoming.get(i);
-            if (!savedUsernames.contains(original.getUsername())) {
+            String[] reason = reasonByRow.get(i);
+            // rows are matched by index: the same username may be saved for another type or tenant
+            if (reason != null || !savedUsernames.contains(original.getUsername())) {
                 response.add(original);  // id remains null → caller sees this row failed
-                String encUsername = i < encrypted.size() ? encrypted.get(i).getUsername() : null;
-                String[] reason = encUsername != null ? dedupReasonByEncryptedUsername.get(encUsername) : null;
                 String plaintextUsername = original.getUsername();
                 String tenantId = original.getTenantId();
                 String type = original.getType() != null ? original.getType().toString() : "null";
@@ -221,6 +230,13 @@ public class BulkUserService {
                                     + "Only the first occurrence was kept; subsequent ones were dropped by in-batch dedup. "
                                     + "Deduplicate the request payload before retrying.",
                             plaintextUsername, type, tenantId));
+                } else if (reason != null && "INVALID_ROLE".equals(reason[1])) {
+                    err.put("code", reason[0]);
+                    err.put("message", String.format(
+                            "User with username='%s' (type=%s, tenantId=%s) has role code(s) '%s' that are blank "
+                                    + "or not found in MDMS. This row was not inserted. "
+                                    + "Fix the role codes and retry this user.",
+                            plaintextUsername, type, tenantId, reason[2]));
                 } else {
                     err.put("code", "EGOV_USER_V2_BULK_UNKNOWN_FAILURE");
                     err.put("message", String.format(
@@ -257,10 +273,78 @@ public class BulkUserService {
                 .join();
     }
 
+    /**
+     * eg_user is unique on (username, type, tenantid), so each (tenant, type) group of the
+     * batch is looked up on its own. Returns {@link #keyOf} keys of rows already in eg_user.
+     */
+    private Set<String> findExistingKeys(List<User> users) {
+        java.util.Map<String, java.util.Map<String, Set<String>>> usernamesByTenantAndType = new HashMap<>();
+        for (User u : users) {
+            usernamesByTenantAndType
+                    .computeIfAbsent(u.getTenantId(), t -> new HashMap<>())
+                    .computeIfAbsent(typeOf(u), t -> new HashSet<>())
+                    .add(u.getUsername());
+        }
+        Set<String> existingKeys = new HashSet<>();
+        usernamesByTenantAndType.forEach((tenantId, usernamesByType) ->
+                usernamesByType.forEach((type, usernames) -> {
+                    for (String username : bulkUserRepository.findExistingUsernames(usernames, tenantId, type)) {
+                        existingKeys.add(keyOf(tenantId, type, username));
+                    }
+                }));
+        return existingKeys;
+    }
+
+    /**
+     * Role codes must exist in MDMS, as in v1 create. All codes of the batch are
+     * looked up with one call per state tenant. Returns state tenant -> valid codes.
+     */
+    private java.util.Map<String, Set<String>> findValidRoleCodes(List<User> users) {
+        java.util.Map<String, Set<String>> codesByStateTenant = new HashMap<>();
+        for (User u : users) {
+            if (u.getRoles() == null) continue;
+            for (Role role : u.getRoles()) {
+                if (role != null && StringUtils.hasText(role.getCode())) {
+                    codesByStateTenant
+                            .computeIfAbsent(multiStateInstanceUtil.getStateLevelTenant(u.getTenantId()),
+                                    t -> new HashSet<>())
+                            .add(role.getCode());
+                }
+            }
+        }
+        java.util.Map<String, Set<String>> validByStateTenant = new HashMap<>();
+        codesByStateTenant.forEach((stateTenant, codes) ->
+                validByStateTenant.put(stateTenant, bulkUserRepository.findValidRoleCodes(codes, stateTenant)));
+        return validByStateTenant;
+    }
+
+    /**
+     * Returns the user's role codes that are blank or not in MDMS, comma separated,
+     * or null when all are valid. An empty role list is allowed, as before.
+     */
+    private String findInvalidRoles(User u, java.util.Map<String, Set<String>> validRoleCodes) {
+        if (u.getRoles() == null || u.getRoles().isEmpty()) return null;
+        Set<String> valid = validRoleCodes.getOrDefault(
+                multiStateInstanceUtil.getStateLevelTenant(u.getTenantId()), Collections.emptySet());
+        List<String> invalid = new ArrayList<>();
+        for (Role role : u.getRoles()) {
+            String code = role == null ? null : role.getCode();
+            if (!StringUtils.hasText(code) || !valid.contains(code)) {
+                invalid.add(String.valueOf(code));
+            }
+        }
+        return invalid.isEmpty() ? null : String.join(",", invalid);
+    }
+
     private String keyOf(User u) {
-        return String.format("%s|%s|%s",
-                u.getTenantId(),
-                u.getType() == null ? "" : u.getType().toString(),
-                u.getUsername());
+        return keyOf(u.getTenantId(), typeOf(u), u.getUsername());
+    }
+
+    private String keyOf(String tenantId, String type, String username) {
+        return String.format("%s|%s|%s", tenantId, type, username);
+    }
+
+    private String typeOf(User u) {
+        return u.getType() == null ? "" : u.getType().toString();
     }
 }
