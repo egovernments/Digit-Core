@@ -10,6 +10,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -34,10 +36,13 @@ class PersisterMessageListenerTest {
     private static final String DLQ = "dlq";
     private static final String PARK = "park";
     private static final int MAX_RETRIES = 5;
+    private static final String AUDIT_TOPIC = "audit-create";
+    private static final String AUDIT_GENERATE = "process-audit-records";
 
     private PersistService persistService;
     private ObjectMapper objectMapper;
     private CustomKafkaTemplate<String, Object> kafkaTemplate;
+    private PrimaryKeyLookup primaryKeyLookup;
     private PersisterMessageListener listener;
 
     @SuppressWarnings("unchecked")
@@ -46,13 +51,15 @@ class PersisterMessageListenerTest {
         persistService = mock(PersistService.class);
         objectMapper = mock(ObjectMapper.class);
         kafkaTemplate = mock(CustomKafkaTemplate.class);
+        primaryKeyLookup = mock(PrimaryKeyLookup.class); // false by default: a unique violation on a business key
 
         listener = new PersisterMessageListener();
         ReflectionTestUtils.setField(listener, "persistService", persistService);
         ReflectionTestUtils.setField(listener, "objectMapper", objectMapper);
         ReflectionTestUtils.setField(listener, "kafkaTemplate", kafkaTemplate);
-        ReflectionTestUtils.setField(listener, "persistAuditKafkaTopic", "audit-create");
-        ReflectionTestUtils.setField(listener, "auditGenerateKafkaTopic", "process-audit-records");
+        ReflectionTestUtils.setField(listener, "primaryKeyLookup", primaryKeyLookup);
+        ReflectionTestUtils.setField(listener, "persistAuditKafkaTopic", AUDIT_TOPIC);
+        ReflectionTestUtils.setField(listener, "auditGenerateKafkaTopic", AUDIT_GENERATE);
         ReflectionTestUtils.setField(listener, "deadLetterTopic", DLQ);
         ReflectionTestUtils.setField(listener, "parkingTopic", PARK);
         ReflectionTestUtils.setField(listener, "maxRetries", MAX_RETRIES);
@@ -70,6 +77,7 @@ class PersisterMessageListenerTest {
     @Test
     void benignDuplicateIsIdempotentSuccessAndNotDeadLettered() {
         doThrow(dbError("23505")).when(persistService).persist(anyString(), anyString());
+        when(primaryKeyLookup.isPrimaryKeyViolation(any())).thenReturn(true);
 
         listener.onMessage(record("orig", "{\"id\":\"1\"}"));
 
@@ -153,6 +161,7 @@ class PersisterMessageListenerTest {
             }
             return null;
         }).when(persistService).persist(anyString(), anyString());
+        when(primaryKeyLookup.isPrimaryKeyViolation(any())).thenReturn(true);
 
         listener.onMessage(record("orig", "[{\"id\":\"new1\"},{\"id\":\"dup\"},{\"id\":\"new2\"}]"));
 
@@ -239,5 +248,100 @@ class PersisterMessageListenerTest {
 
         verify(objectMapper).writeValueAsString(body);
         verify(persistService).persist(eq("orig"), eq("{\"id\":\"1\"}"));
+    }
+
+    /** A NEW record that clashes on a business unique key is not "already stored": it must be dead-lettered. */
+    @Test
+    void businessKeyClashOfANewRecordIsDeadLetteredNotDropped() {
+        doThrow(dbError("23505")).when(persistService).persist(anyString(), anyString());
+        when(primaryKeyLookup.isPrimaryKeyViolation(any())).thenReturn(false);
+
+        listener.onMessage(record("orig", "{\"id\":\"1\"}"));
+
+        verify(kafkaTemplate).send(eq(DLQ), any());
+        verify(kafkaTemplate, never()).send(eq(AUDIT_GENERATE), any());
+    }
+
+    /** The audit guard must look at the unwrapped source topic, not the dead-letter topic the replay came on. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void deadLetterReplayOfAnAuditTopicRecordIsNotAudited() {
+        doNothing().when(persistService).persist(anyString(), anyString());
+
+        LinkedHashMap<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("source", AUDIT_TOPIC);
+        envelope.put("body", "{\"id\":\"1\"}");
+        envelope.put("attempts", 1);
+
+        listener.onMessage(record(DLQ, envelope));
+
+        verify(persistService).persist(AUDIT_TOPIC, "{\"id\":\"1\"}");
+        verify(kafkaTemplate, never()).send(eq(AUDIT_GENERATE), any());
+    }
+
+    /** Records saved one by one after a bulk message failed are audited like the normal path, as objects. */
+    @Test
+    void recordsPersistedInIsolationAreAudited() {
+        ReflectionTestUtils.setField(listener, "objectMapper", new ObjectMapper());
+        doAnswer(inv -> {
+            String json = inv.getArgument(1);
+            if (json.contains("bad")) {
+                throw dbError("23502");
+            }
+            return null;
+        }).when(persistService).persist(anyString(), anyString());
+
+        listener.onMessage(record("orig", "[{\"id\":\"g1\"},{\"id\":\"bad\"},{\"id\":\"g2\"}]"));
+
+        verify(kafkaTemplate).send(eq(AUDIT_GENERATE), argThat(payload -> isAuditOf(payload, "orig", "g1")));
+        verify(kafkaTemplate).send(eq(AUDIT_GENERATE), argThat(payload -> isAuditOf(payload, "orig", "g2")));
+        verify(kafkaTemplate, times(2)).send(eq(AUDIT_GENERATE), any());
+        verify(kafkaTemplate, times(1)).send(eq(DLQ), any());
+    }
+
+    @Test
+    void auditTopicItselfIsNeverAudited() {
+        doAnswer(inv -> {
+            String json = inv.getArgument(1);
+            if (json.contains("bad")) {
+                throw dbError("23502");
+            }
+            return null;
+        }).when(persistService).persist(anyString(), anyString());
+
+        listener.onMessage(record(AUDIT_TOPIC, "{\"id\":\"1\"}"));                       // normal path
+        listener.onMessage(record(AUDIT_TOPIC, "[{\"id\":\"g1\"},{\"id\":\"bad\"}]"));  // isolation path
+
+        verify(kafkaTemplate, never()).send(eq(AUDIT_GENERATE), any());
+    }
+
+    /** An audit send failure after an isolated record was saved must not dead-letter that record. */
+    @Test
+    void auditFailureInIsolationDoesNotDeadLetterThePersistedRecord() {
+        ReflectionTestUtils.setField(listener, "objectMapper", new ObjectMapper());
+        doAnswer(inv -> {
+            String json = inv.getArgument(1);
+            if (json.contains("bad")) {
+                throw dbError("23502");
+            }
+            return null;
+        }).when(persistService).persist(anyString(), anyString());
+        doThrow(new RuntimeException("broker down")).when(kafkaTemplate).send(eq(AUDIT_GENERATE), any());
+
+        listener.onMessage(record("orig", "[{\"id\":\"g1\"},{\"id\":\"bad\"}]"));
+
+        // only the bad record is dead-lettered
+        verify(kafkaTemplate, times(1)).send(eq(DLQ), any());
+        verify(kafkaTemplate).send(eq(DLQ), argThat(payload -> ((Map<?, ?>) payload).get("body").toString().contains("bad")));
+    }
+
+    /** Audit value is the parsed record: [{"id": <id>}] for the given source topic. */
+    private static boolean isAuditOf(Object payload, String topic, String id) {
+        Map<?, ?> audit = (Map<?, ?>) payload;
+        Object value = audit.get("value");
+        return topic.equals(audit.get("topic"))
+                && value instanceof java.util.List
+                && ((java.util.List<?>) value).size() == 1
+                && id.equals(((Map<?, ?>) ((java.util.List<?>) value).get(0)).get("id"));
     }
 }

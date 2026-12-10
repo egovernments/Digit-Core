@@ -1,6 +1,7 @@
 package org.egov.infra.persist.consumer;
 
 import java.sql.SQLException;
+import java.util.function.Predicate;
 
 /**
  * Classifies a persistence failure so the consumer can route it correctly.
@@ -10,8 +11,10 @@ import java.sql.SQLException;
  * are filed on Spring's NON-transient branch and would otherwise be misclassified as permanent.</p>
  *
  * <ul>
- *   <li>BENIGN    — unique_violation (23505): the row already exists; under at-least-once redelivery
- *                   or DLQ replay this is an idempotent success, not a failure.</li>
+ *   <li>BENIGN    — unique_violation (23505) on the table's PRIMARY KEY: the row already exists; under
+ *                   at-least-once redelivery or DLQ replay this is an idempotent success, not a failure.
+ *                   A hit on any other unique key is a NEW record that collides with a stored one, so it
+ *                   is PERMANENT (see {@link PrimaryKeyLookup}).</li>
  *   <li>TRANSIENT — connection / serialization / deadlock / resource failures: retrying may succeed.</li>
  *   <li>PERMANENT — constraint / data / grammar errors: retrying will always fail the same way.</li>
  * </ul>
@@ -36,10 +39,17 @@ public final class DbExceptionClassifier {
 
     private DbExceptionClassifier() {}
 
+    /** Without a primary-key check a unique_violation is always PERMANENT (use where only TRANSIENT matters). */
     public static Kind classify(Throwable t) {
+        return classify(t, e -> false);
+    }
+
+    /** @param isPrimaryKeyViolation says whether a unique_violation hit the table's primary key. */
+    public static Kind classify(Throwable t, Predicate<Throwable> isPrimaryKeyViolation) {
         String sqlState = sqlState(t);
         if ("23505".equals(sqlState)) {
-            return Kind.BENIGN; // unique_violation
+            // unique_violation: only a primary-key hit proves this same record is already stored
+            return isPrimaryKeyViolation.test(t) ? Kind.BENIGN : Kind.PERMANENT;
         }
         if (sqlState != null && (
                 sqlState.startsWith("08")   // connection exception
@@ -72,10 +82,6 @@ public final class DbExceptionClassifier {
             }
         }
         return Kind.PERMANENT;
-    }
-
-    public static boolean isBenign(Throwable t) {
-        return classify(t) == Kind.BENIGN;
     }
 
     private static String sqlState(Throwable t) {

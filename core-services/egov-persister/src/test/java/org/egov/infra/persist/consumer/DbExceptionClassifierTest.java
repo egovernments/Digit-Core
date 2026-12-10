@@ -9,7 +9,6 @@ import java.sql.SQLException;
 
 import static org.egov.infra.persist.consumer.DbExceptionClassifier.Kind;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DbExceptionClassifierTest {
 
@@ -18,9 +17,16 @@ class DbExceptionClassifierTest {
     }
 
     @Test
-    void uniqueViolationIsBenign() {
-        assertEquals(Kind.BENIGN, DbExceptionClassifier.classify(sqlState("23505")));
-        assertTrue(DbExceptionClassifier.isBenign(sqlState("23505")));
+    void uniqueViolationOnThePrimaryKeyIsBenign() {
+        assertEquals(Kind.BENIGN, DbExceptionClassifier.classify(sqlState("23505"), e -> true));
+    }
+
+    @Test
+    void uniqueViolationOnAnyOtherKeyIsPermanent() {
+        // A new record colliding on a business key must reach the dead-letter topic, not be dropped.
+        assertEquals(Kind.PERMANENT, DbExceptionClassifier.classify(sqlState("23505"), e -> false));
+        // No primary-key check available -> cannot prove it is a redelivery.
+        assertEquals(Kind.PERMANENT, DbExceptionClassifier.classify(sqlState("23505")));
     }
 
     @Test
@@ -60,7 +66,7 @@ class DbExceptionClassifierTest {
         // A real failure is wrapped several layers deep (JdbcTemplate -> DataAccessException -> SQLException).
         Throwable wrapped = new RuntimeException("outer",
                 new DataIntegrityViolationException("mid", sqlState("23505")));
-        assertEquals(Kind.BENIGN, DbExceptionClassifier.classify(wrapped));
+        assertEquals(Kind.BENIGN, DbExceptionClassifier.classify(wrapped, e -> true));
     }
 
     @Test
