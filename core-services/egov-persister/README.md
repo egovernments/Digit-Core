@@ -85,7 +85,7 @@ The persister is an at-least-once, poison-tolerant writer. Key operational behav
 
 1. **At-least-once delivery.** Auto-commit is turned off (`spring.kafka.consumer.enable-auto-commit=false`). Both listeners commit manually — the single (record) consumer per record (`RECORD` ack), the batch consumer per batch (`BATCH` ack). An offset is committed only after the record has been persisted or durably dead-lettered, so a crash mid-processing results in redelivery, never silent loss.
 2. **Failure classification by PostgreSQL SQLSTATE.** Database failures are classified into three buckets:
-   - **BENIGN** — `unique_violation` (23505) is treated as an idempotent success (the row is already there from a prior at-least-once delivery).
+   - **BENIGN** — `unique_violation` (23505) on the table's primary key is treated as an idempotent success (the row is already there from a prior at-least-once delivery). The primary key is read from the database catalog, not guessed from the name. A clash on any other unique key is a new record and is PERMANENT.
    - **TRANSIENT** — connection/deadlock/serialization failures (e.g. `08*`, `57*`, `40001`, `40P01`, `53300`, `55P03`, connection-acquisition) are retried in place with back-off and are never dead-lettered.
    - **PERMANENT** — bad-data failures are routed to the dead-letter topic.
 3. **DB-health pause/resume.** While the datasource is unreachable the single container is paused, and resumed on recovery, so transient outages retry in place instead of hammering a dead DB. The poll interval is `persister.db-health.check-interval-ms` (default `5000` ms).

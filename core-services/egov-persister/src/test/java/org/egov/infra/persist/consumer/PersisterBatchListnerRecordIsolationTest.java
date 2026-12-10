@@ -42,6 +42,7 @@ class PersisterBatchListnerRecordIsolationTest {
 
     private PersistService persistService;
     private CustomKafkaTemplate<String, Object> kafkaTemplate;
+    private PrimaryKeyLookup primaryKeyLookup;
     private PersisterBatchListner listener;
 
     @SuppressWarnings("unchecked")
@@ -49,6 +50,7 @@ class PersisterBatchListnerRecordIsolationTest {
     void setUp() throws Exception {
         persistService = mock(PersistService.class);
         kafkaTemplate = mock(CustomKafkaTemplate.class);
+        primaryKeyLookup = mock(PrimaryKeyLookup.class); // false by default: a unique violation on a business key
         ObjectMapper objectMapper = mock(ObjectMapper.class);
         // Pass raw String values through unchanged (the production mapper re-serialises the
         // deserialised payload; our test payloads are already JSON strings).
@@ -58,6 +60,7 @@ class PersisterBatchListnerRecordIsolationTest {
         ReflectionTestUtils.setField(listener, "objectMapper", objectMapper);
         ReflectionTestUtils.setField(listener, "persistService", persistService);
         ReflectionTestUtils.setField(listener, "kafkaTemplate", kafkaTemplate);
+        ReflectionTestUtils.setField(listener, "primaryKeyLookup", primaryKeyLookup);
         ReflectionTestUtils.setField(listener, "persistAuditKafkaTopic", "audit-create");
         ReflectionTestUtils.setField(listener, "auditGenerateKafkaTopic", "process-audit-records");
         ReflectionTestUtils.setField(listener, "deadLetterTopic", DLQ);
@@ -115,12 +118,30 @@ class PersisterBatchListnerRecordIsolationTest {
     @Test
     void benignDuplicateInsideBulkMessageDoesNotSilentlyDropSiblings() {
         routeByContent();
+        when(primaryKeyLookup.isPrimaryKeyViolation(any())).thenReturn(true);
 
         listener.onMessage(poll("[{\"id\":\"new1\"},{\"id\":\"dup\"},{\"id\":\"new2\"}]"));
 
         verify(persistService).persist(TOPIC, Collections.singletonList("[{\"id\":\"new1\"}]"));
         verify(persistService).persist(TOPIC, Collections.singletonList("[{\"id\":\"new2\"}]"));
         verify(kafkaTemplate, never()).send(eq(DLQ), any());
+    }
+
+    /** A NEW record clashing on a business unique key is dead-lettered, not counted as already stored. */
+    @Test
+    void businessKeyClashInsideBulkMessageIsDeadLetteredNotDropped() {
+        routeByContent();
+        when(primaryKeyLookup.isPrimaryKeyViolation(any())).thenReturn(false);
+
+        listener.onMessage(poll("[{\"id\":\"new1\"},{\"id\":\"dup\"},{\"id\":\"new2\"}]"));
+
+        verify(kafkaTemplate, times(1)).send(eq(DLQ), any());
+        verify(kafkaTemplate).send(eq(DLQ), argThat(payload ->
+                "[{\"id\":\"dup\"}]".equals(((Map<?, ?>) payload).get("body"))));
+        // the audit lists only the two records that were really saved
+        verify(kafkaTemplate).send(eq("process-audit-records"), argThat(payload ->
+                ((Map<?, ?>) payload).get("value").equals(java.util.Arrays.asList(
+                        "[{\"id\":\"new1\"}]", "[{\"id\":\"new2\"}]"))));
     }
 
     /** Transient mid-sweep -> abort and rethrow for in-place retry; nothing dead-lettered. */

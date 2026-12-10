@@ -35,6 +35,9 @@ public class PersisterMessageListener implements MessageListener<String, Object>
     @Autowired
     private CustomKafkaTemplate kafkaTemplate;
 
+    @Autowired
+    private PrimaryKeyLookup primaryKeyLookup;
+
     @Value("${audit.persist.kafka.topic}")
     private String persistAuditKafkaTopic;
 
@@ -81,7 +84,7 @@ public class PersisterMessageListener implements MessageListener<String, Object>
             persistService.persist(topic, json);
             log.info("Message from topic {} persisted in {} ms.", topic, System.currentTimeMillis() - startTime);
         } catch (Exception e) {
-            DbExceptionClassifier.Kind kind = DbExceptionClassifier.classify(e);
+            DbExceptionClassifier.Kind kind = DbExceptionClassifier.classify(e, primaryKeyLookup::isPrimaryKeyViolation);
             if (kind == DbExceptionClassifier.Kind.TRANSIENT) {
                 // DB/infra momentarily unavailable. The record is GOOD, so it must not be dead-lettered or
                 // parked: rethrow so the container error handler retries it in place (offset NOT committed)
@@ -94,15 +97,16 @@ public class PersisterMessageListener implements MessageListener<String, Object>
             // Bulk producers publish a whole list as ONE message, and the whole-message transaction has
             // rolled back - so a failure here must be isolated to the offending RECORD(s), never shared
             // by the good siblings (R1 at record granularity). This also covers BENIGN on a mixed batch:
-            // a duplicate row aborts the array insert with unique_violation, and treating that as a
-            // message-level idempotent success would silently drop the not-yet-persisted siblings.
+            // a row whose primary key is already stored aborts the array insert with unique_violation, and
+            // treating that as a message-level idempotent success would silently drop the not-yet-persisted siblings.
             List<String> records = RecordSplitter.split(json);
             if (records != null) {
                 persistRecordsIndividually(topic, records, fromDlq, attempts);
                 return;
             }
             if (kind == DbExceptionClassifier.Kind.BENIGN) {
-                // Single row already present (redelivery / DLQ replay) -> idempotent success; never dead-letter it.
+                // Primary key already stored (redelivery / DLQ replay) -> idempotent success; never dead-letter it.
+                // A clash on any other unique key is PERMANENT and takes the dead-letter path below.
                 log.info("Record for topic {} already present (duplicate) - idempotent success.", topic);
                 return;
             }
@@ -120,23 +124,32 @@ public class PersisterMessageListener implements MessageListener<String, Object>
             return;
         }
 
-        // Best-effort audit AFTER a committed persist (skip the audit topic itself). Isolated so its
-        // failure cannot dead-letter the already-persisted record.
-        if (!data.topic().equalsIgnoreCase(persistAuditKafkaTopic)) {
-            try {
-                Map<String, Object> producerRecord = new HashMap<>();
-                producerRecord.put("topic", topic);
-                producerRecord.put("value", body);
-                kafkaTemplate.send(auditGenerateKafkaTopic, producerRecord);
-            } catch (Exception e) {
-                log.error("Audit send failed for topic {} (record already persisted; NOT dead-lettered)", topic, e);
-            }
+        auditPersisted(topic, body);
+    }
+
+    /**
+     * Best-effort audit AFTER a committed persist. Skips the audit topic itself, checked on the source
+     * topic (unwrapped for a dead-letter replay). Never throws, so it cannot dead-letter a persisted record.
+     */
+    private void auditPersisted(String topic, Object value) {
+        if (topic.equalsIgnoreCase(persistAuditKafkaTopic)) {
+            return;
+        }
+        try {
+            Map<String, Object> producerRecord = new HashMap<>();
+            producerRecord.put("topic", topic);
+            // JSON text (isolated records, replayed batch bodies) is sent parsed: audit-service expects an object
+            producerRecord.put("value", value instanceof String ? objectMapper.readValue((String) value, Object.class) : value);
+            kafkaTemplate.send(auditGenerateKafkaTopic, producerRecord);
+        } catch (Exception e) {
+            log.error("Audit send failed for topic {} (record already persisted; NOT dead-lettered)", topic, e);
         }
     }
 
     /**
      * Record-level isolation for a failed multi-record message: each record is persisted in its own
-     * transaction; duplicates are idempotent successes; only genuinely bad records continue on the
+     * transaction and audited; primary-key duplicates are idempotent successes (a clash on any other
+     * unique key is a bad record); only genuinely bad records continue on the
      * bounded DLQ -> park path (with the message's remaining retry budget). A transient failure
      * mid-sweep aborts and rethrows so the ORIGINAL message retries in place once the DB recovers -
      * records persisted before the abort then come back BENIGN, so the sweep converges.
@@ -150,8 +163,9 @@ public class PersisterMessageListener implements MessageListener<String, Object>
             try {
                 persistService.persist(topic, record);
                 persisted++;
+                auditPersisted(topic, record); // cannot throw, so this record is never dead-lettered
             } catch (Exception e) {
-                DbExceptionClassifier.Kind kind = DbExceptionClassifier.classify(e);
+                DbExceptionClassifier.Kind kind = DbExceptionClassifier.classify(e, primaryKeyLookup::isPrimaryKeyViolation);
                 if (kind == DbExceptionClassifier.Kind.BENIGN) {
                     duplicates++;
                 } else if (kind == DbExceptionClassifier.Kind.TRANSIENT) {

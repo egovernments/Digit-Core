@@ -32,6 +32,9 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
     @Autowired
     private CustomKafkaTemplate kafkaTemplate;
 
+    @Autowired
+    private PrimaryKeyLookup primaryKeyLookup;
+
     @Value("${audit.persist.kafka.topic}")
     private String persistAuditKafkaTopic;
 
@@ -144,7 +147,8 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
      *       we do not thrash per-record while the DB is down.</li>
      *   <li>otherwise: fall back to per-record persistence so the good records commit and only the
      *       offending record(s) are dead-lettered (R1 — one bad record must not fail the others).
-     *       A row that is already present comes back BENIGN and is counted as success.</li>
+     *       A row whose primary key is already stored comes back BENIGN and is counted as success;
+     *       a clash on any other unique key is dead-lettered like any bad record.</li>
      * </ul>
      */
     private int[] processSingleTopic(String topic, List<String> messages) {
@@ -177,7 +181,7 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
                 try {
                     messageUnbuildable = persistService.persist(topic, Collections.singletonList(message));
                 } catch (Exception ex) {
-                    DbExceptionClassifier.Kind kind = DbExceptionClassifier.classify(ex);
+                    DbExceptionClassifier.Kind kind = DbExceptionClassifier.classify(ex, primaryKeyLookup::isPrimaryKeyViolation);
                     if (kind == DbExceptionClassifier.Kind.TRANSIENT) {
                         // DB went down partway through isolation: abort and retry the whole batch rather
                         // than parking the remaining good records as if they were poison.
@@ -194,7 +198,7 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
                             try {
                                 recordUnbuildable = persistService.persist(topic, Collections.singletonList(record));
                             } catch (Exception rex) {
-                                DbExceptionClassifier.Kind recordKind = DbExceptionClassifier.classify(rex);
+                                DbExceptionClassifier.Kind recordKind = DbExceptionClassifier.classify(rex, primaryKeyLookup::isPrimaryKeyViolation);
                                 if (recordKind == DbExceptionClassifier.Kind.BENIGN) {
                                     persisted.add(record); // already present -> idempotent success
                                 } else if (recordKind == DbExceptionClassifier.Kind.TRANSIENT) {
