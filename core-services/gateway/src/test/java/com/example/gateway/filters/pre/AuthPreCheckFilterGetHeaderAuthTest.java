@@ -32,7 +32,7 @@ class AuthPreCheckFilterGetHeaderAuthTest {
     @Test
     void securedGet_withAuthTokenHeader_authenticates_not401() {
         // token-present path uses only the flag + chain; other deps are unused here
-        AuthPreCheckFilter filter = new AuthPreCheckFilter(null, null, props(), null, null, null);
+        AuthPreCheckFilter filter = new AuthPreCheckFilter(null, null, props(), null, null);
         MockServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.get("/public-service-init/v1/service?tenantId=dev")
                         .header("auth-token", "valid-session-token").build());

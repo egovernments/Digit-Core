@@ -3,12 +3,10 @@ package com.example.gateway.filters.pre;
 import com.example.gateway.config.ApplicationProperties;
 import com.example.gateway.filters.pre.helpers.AuthPreCheckFilterHelper;
 import com.example.gateway.utils.CommonUtils;
-import com.example.gateway.utils.UserUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.http.HttpHeaders;
 import org.egov.common.contract.request.RequestInfo;
-import org.egov.common.contract.request.User;
 import org.egov.common.utils.MultiStateInstanceUtil;
 import org.egov.tracer.model.CustomException;
 import org.reactivestreams.Publisher;
@@ -19,7 +17,6 @@ import org.springframework.cloud.gateway.filter.factory.rewrite.RewriteFunction;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -47,15 +44,13 @@ public class AuthPreCheckFilter implements GlobalFilter, Ordered {
 
     private ApplicationProperties applicationProperties;
 
-    private UserUtils userUtils;
     private CommonUtils commonUtils;
     private MultiStateInstanceUtil centralInstanceUtil;
 
-    public AuthPreCheckFilter(ModifyRequestBodyGatewayFilterFactory modifyRequestBodyFilter, AuthPreCheckFilterHelper authPreCheckFilterHelper, ApplicationProperties applicationProperties, UserUtils userUtils, CommonUtils commonUtils, MultiStateInstanceUtil centralInstanceUtil) {
+    public AuthPreCheckFilter(ModifyRequestBodyGatewayFilterFactory modifyRequestBodyFilter, AuthPreCheckFilterHelper authPreCheckFilterHelper, ApplicationProperties applicationProperties, CommonUtils commonUtils, MultiStateInstanceUtil centralInstanceUtil) {
         this.modifyRequestBodyFilter = modifyRequestBodyFilter;
         this.authPreCheckFilterHelper = authPreCheckFilterHelper;
         this.applicationProperties = applicationProperties;
-        this.userUtils = userUtils;
         this.commonUtils = commonUtils;
         this.centralInstanceUtil = centralInstanceUtil;
     }
@@ -113,10 +108,7 @@ public class AuthPreCheckFilter implements GlobalFilter, Ordered {
     }
 
     public void setAnonymousUser(ServerWebExchange exchange) {
-        ServerHttpRequest request = exchange.getRequest();
-        String CorrelationId = exchange.getAttributes().get(CORRELATION_ID_KEY).toString();
-        String tenantId = commonUtils.getStateLevelTenantForHost(request);
-        User systemUser = userUtils.fetchSystemUser(tenantId, CorrelationId);
+        // the system user is not looked up here: the updated RequestInfo below is never written back
         try {
             ObjectMapper objectMapper = new ObjectMapper();
 
@@ -136,7 +128,6 @@ public class AuthPreCheckFilter implements GlobalFilter, Ordered {
                 byte[] decodedBytes = Base64.getDecoder().decode(requestInfoBase64);
                 String requestInfoJson = new String(decodedBytes, StandardCharsets.UTF_8);
                 RequestInfo requestInfo = objectMapper.readValue(requestInfoJson, RequestInfo.class);
-                requestInfo.setUserInfo(systemUser);
                 String updatedRequestInfoJson = objectMapper.writeValueAsString(requestInfo);
                 String updatedRequestInfoBase64 = Base64.getEncoder().encodeToString(updatedRequestInfoJson.getBytes(StandardCharsets.UTF_8));
 /*
