@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 
 import org.egov.common.utils.MultiStateInstanceUtil;
 import org.egov.tracer.model.CustomException;
+import org.egov.user.config.OidcConfigConstants;
 import org.egov.user.domain.model.Address;
 import org.egov.user.domain.model.Role;
 import org.egov.user.domain.model.User;
@@ -595,7 +596,8 @@ public class UserRepository {
         userInputs.put("alternatemobilenumber", entityUser.getAlternateMobileNumber());
         userInputs.put("idpissuer", entityUser.getIdpIssuer());
         userInputs.put("idpsubject", entityUser.getIdpSubject());
-        userInputs.put("authprovider", entityUser.getAuthProvider());
+        // the builder leaves authProvider null and an explicit NULL skips the column default
+        userInputs.put("authprovider", entityUser.getAuthProvider() != null ? entityUser.getAuthProvider() : OidcConfigConstants.AUTH_PROVIDER_LOCAL);
 
         namedParameterJdbcTemplate.update(userTypeQueryBuilder.getInsertUserQuery(), userInputs);
         return entityUser;

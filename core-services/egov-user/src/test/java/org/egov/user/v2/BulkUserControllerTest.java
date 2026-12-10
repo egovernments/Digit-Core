@@ -161,4 +161,25 @@ public class BulkUserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.users.length()", is(0)));
     }
+
+    @Test
+    @WithMockUser
+    public void bulk_create_response_has_no_passwords() throws Exception {
+        User saved = User.builder().id(1L).username("emp_1").type(UserType.EMPLOYEE).password("stored-hash").build();
+        User failed = User.builder().username("emp_2").type(UserType.EMPLOYEE).password("Sample@123").build();
+        when(bulkUserService.createUsersBulk(anyList(), any()))
+                .thenReturn(new org.egov.user.v2.BulkUserService.Result(Arrays.asList(saved, failed), java.util.Collections.emptyList()));
+        String body = "{\"RequestInfo\":{\"apiId\":\"t\"},\"users\":["
+                + "{\"username\":\"emp_1\",\"type\":\"EMPLOYEE\",\"tenantId\":\"os.osun\"},"
+                + "{\"username\":\"emp_2\",\"type\":\"EMPLOYEE\",\"tenantId\":\"os.osun\"}]}";
+
+        mockMvc.perform(post("/users/v2/_create")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.users.length()", is(2)))
+                .andExpect(jsonPath("$.users[0].id", is(1)))
+                .andExpect(jsonPath("$.users[0].password").doesNotExist())
+                .andExpect(jsonPath("$.users[1].password").doesNotExist());
+    }
 }
