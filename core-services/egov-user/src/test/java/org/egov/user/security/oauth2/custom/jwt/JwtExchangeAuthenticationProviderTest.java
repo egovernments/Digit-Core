@@ -353,6 +353,46 @@ public class JwtExchangeAuthenticationProviderTest {
                                 sentToHrms.getCorrelationId().trim().length() > 0);
         }
 
+        /** HRMS refuses an employee create unless a caller role carries the employee's tenant. */
+        @Test
+        public void testAuthenticate_NewUserCreation_RolesSentToHrmsCarryLoginTenant() {
+                String token = "jwt-token";
+                JwtExchangeAuthenticationToken authenticationToken =
+                                new JwtExchangeAuthenticationToken(token, TENANT_PB);
+
+                Map<String, Object> claims = new HashMap<>();
+                claims.put("iss", "issuer");
+                claims.put("sub", "subject");
+                claims.put("tenantId", TENANT_PB);
+                claims.put("userType", "EMPLOYEE");
+                claims.put("preferred_username", "johndoe");
+
+                when(jwtValidationService.validate(anyString(), anyString())).thenReturn(oidcJwt(claims, token));
+                when(userService.getUniqueUser(anyString(), anyString(), anyString(), any()))
+                                .thenThrow(new org.egov.user.domain.exception.UserNotFoundException(
+                                                new UserSearchCriteria()));
+                when(hrmsUserUtil.createHrmsUser(
+                                any(org.egov.user.domain.model.hrms.User.class), anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class), any(RequestInfo.class)))
+                                .thenReturn(org.egov.user.domain.model.hrms.User.builder()
+                                                .userServiceUuid("new-uuid").userName("johndoe")
+                                                .roles(Collections.emptyList()).tenantId(TENANT_PB).build());
+
+                authenticationProvider.authenticate(authenticationToken);
+
+                ArgumentCaptor<RequestInfo> requestInfoCaptor = ArgumentCaptor.forClass(RequestInfo.class);
+                verify(hrmsUserUtil).createHrmsUser(
+                                any(org.egov.user.domain.model.hrms.User.class), anyString(), anyString(), anyString(),
+                                anyString(), anyString(), anyString(), anyString(), any(OidcValidatedJwt.class),
+                                requestInfoCaptor.capture());
+
+                List<org.egov.common.contract.request.Role> roles = requestInfoCaptor.getValue().getUserInfo().getRoles();
+                assertFalse("roles sent to HRMS must not be empty", roles.isEmpty());
+                for (org.egov.common.contract.request.Role role : roles) {
+                        assertEquals("role " + role.getCode() + " must carry the login tenant", TENANT_PB, role.getTenantId());
+                }
+        }
+
         /**
          * Same guard for the returning-user branch, which synthesizes its RequestInfo from the
          * resolved User. That object also reaches boundary-service and egov-enc.

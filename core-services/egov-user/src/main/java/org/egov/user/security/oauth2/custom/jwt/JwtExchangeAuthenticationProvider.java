@@ -333,7 +333,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
 
     private UserAndRequestInfo createNewUser(OidcValidatedJwt jwt, AuthProperties.Provider provider,
             TokenMfaDetails mfaDetails, String tenantId) {
-        RequestInfo requestInfo = getRequestInfo(jwt.getRoles(), jwt.getUserType(), jwt.getOid());
+        RequestInfo requestInfo = getRequestInfo(jwt.getRoles(), jwt.getUserType(), jwt.getOid(), tenantId);
 
         String password = ssoDefaultPasswordResolver.generatePassword();
         org.egov.user.domain.model.hrms.User userToCreate = convertJwtToUser(jwt, provider);
@@ -600,12 +600,14 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
      * @param roles set of role codes
      * @param userType the user type string
      * @param userUuid the user UUID
+     * @param tenantId the login tenant, set on each role
      * @return RequestInfo with user information
      */
-    private RequestInfo getRequestInfo(Set<String> roles, String userType, String userUuid) {
+    private RequestInfo getRequestInfo(Set<String> roles, String userType, String userUuid, String tenantId) {
         List<org.egov.common.contract.request.Role> contract_roles = new ArrayList<>();
         for (String role : roles) {
-            contract_roles.add(org.egov.common.contract.request.Role.builder().code(role).name(role).build());
+            // HRMS accepts the create only when a caller role carries the employee's tenant
+            contract_roles.add(org.egov.common.contract.request.Role.builder().code(role).name(role).tenantId(tenantId).build());
         }
 
         org.egov.common.contract.request.User userInfo = org.egov.common.contract.request.User.builder().uuid(userUuid)
