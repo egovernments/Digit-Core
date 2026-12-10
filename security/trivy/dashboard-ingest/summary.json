@@ -1,0 +1,1 @@
+{"service": "dashboard-ingest", "build_id": "48604241835", "scanned_at": "2026-12-10T17:27:45Z", "branch": "develop", "commit": "43c79e5c5127b9942447d7de00add93e79cf8a37", "actor": "shivam-eGov", "status": "image-pending", "score": 4, "code": {"critical": 0, "high": 26, "medium": 25, "total": 51, "secrets": 0, "score": 4, "gate": "pass"}, "image": null, "build_count": 1}
