@@ -46,6 +46,7 @@ import {
 import {
   listenConsumer
 } from "./kafka/consumer";
+import { evaluateDerivedFormula } from "./utils/derivedMapping";
 import {
   convertFooterStringtoFunctionIfExist,
   findLocalisation,
@@ -1125,15 +1126,10 @@ const handleDerivedMapping = (dataconfig, variableTovalueMap) => {
   for (var i = 0, len = derivedMappings.length; i < len; i++) {
 
     let mapping = derivedMappings[i];
-    let expression = mustache
-      .render(
-        mapping.formula.replace(/-/g, " - ").replace(/\+/g, " + "),
-        variableTovalueMap
-      )
-      .replace(/NA/g, "0");
     let type = mapping.type;
     let format = mapping.format;
-    let variableValue = Function(`'use strict'; return (${expression})`)();
+    // formula variables are read as numbers
+    let variableValue = evaluateDerivedFormula(mapping.formula, variableTovalueMap);
     if(type == "date"){
       let myDate = new Date(variableValue);
       if (isNaN(myDate) || variableValue === 0) {
