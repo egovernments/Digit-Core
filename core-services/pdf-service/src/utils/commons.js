@@ -221,7 +221,11 @@ export const convertFooterStringtoFunctionIfExist = (footer) => {
 };
 
 export const isEnvironmentCentralInstance = () => {
-  return envVariables.IS_ENVIRONMENT_CENTRAL_INSTANCE == true;
+  if (envVariables.IS_ENVIRONMENT_CENTRAL_INSTANCE == true || envVariables.IS_ENVIRONMENT_CENTRAL_INSTANCE == 'true') {
+    return true;
+  } else {
+    return false;
+  }
 }
 
 export const getStateSchemaIndexPositionInTenantId = () => {
