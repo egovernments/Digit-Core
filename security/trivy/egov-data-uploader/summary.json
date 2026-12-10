@@ -1,0 +1,1 @@
+{"service": "egov-data-uploader", "build_id": "48604241835", "scanned_at": "2026-12-10T17:29:17Z", "branch": "develop", "commit": "43c79e5c5127b9942447d7de00add93e79cf8a37", "actor": "shivam-eGov", "status": "code-failed", "score": 1, "code": {"critical": 23, "high": 32, "medium": 16, "total": 71, "secrets": 0, "score": 1, "gate": "fail"}, "image": null, "build_count": 1}
