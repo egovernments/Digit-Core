@@ -9,7 +9,6 @@ import org.egov.common.contract.user.UserSearchRequest;
 import org.egov.common.utils.MultiStateInstanceUtil;
 import org.egov.tracer.model.CustomException;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -19,6 +18,7 @@ import org.springframework.web.server.ServerWebExchange;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static com.example.gateway.constants.GatewayConstants.*;
 
@@ -40,6 +40,14 @@ public class UserUtils {
     private ApplicationProperties applicationProperties;
 
     private MultiStateInstanceUtil multiStateInstanceUtil;
+
+    @Value("${egov.gateway.system-user.cache-ttl-seconds:300}")
+    private long systemUserCacheTtlSeconds = 300;
+
+    // system user per tenant, so calls without login do not search egov-user every time
+    private final Map<String, CachedSystemUser> systemUserCache = new ConcurrentHashMap<>();
+
+    private record CachedSystemUser(User user, long loadedAtMillis) {}
 
     public UserUtils(RestTemplate restTemplate, ApplicationProperties applicationProperties, MultiStateInstanceUtil multiStateInstanceUtil) {
         this.restTemplate = restTemplate;
@@ -65,10 +73,21 @@ public class UserUtils {
         return user;
     }
 
-    // TODO: test this once for actual data
-    @Cacheable(value = "systemUser", sync = true)
     public User fetchSystemUser(String tenantId, String correlationId) {
+        String key = tenantId == null ? "" : tenantId;
+        CachedSystemUser cached = systemUserCache.get(key);
+        if (cached != null && System.currentTimeMillis() - cached.loadedAtMillis() < systemUserCacheTtlSeconds * 1000) {
+            return cached.user();
+        }
+        User user = searchSystemUser(tenantId, correlationId);
+        // a failed lookup is not kept, so the next call tries again
+        if (user != null) {
+            systemUserCache.put(key, new CachedSystemUser(user, System.currentTimeMillis()));
+        }
+        return user;
+    }
 
+    private User searchSystemUser(String tenantId, String correlationId) {
         UserSearchRequest userSearchRequest = new UserSearchRequest();
         userSearchRequest.setRoleCodes(Collections.singletonList("ANONYMOUS"));
         userSearchRequest.setUserType("SYSTEM");

@@ -96,7 +96,7 @@ class RbacPreCheckFilterMixedModeTest {
 
     @Test
     void mixedModeGet_authTokenHeaderDecidesRoleCheck() {
-        AuthPreCheckFilter authPreCheck = new AuthPreCheckFilter(null, null, props(), mock(UserUtils.class), mock(CommonUtils.class), null);
+        AuthPreCheckFilter authPreCheck = new AuthPreCheckFilter(null, null, props(), mock(CommonUtils.class), null);
 
         MockServerWebExchange withToken = MockServerWebExchange.from(MockServerHttpRequest.get(MIXED_URL).header("auth-token", "tok").build());
         authPreCheck.handleAuthPreCheck(withToken, chain).block();
