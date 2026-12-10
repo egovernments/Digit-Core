@@ -123,7 +123,7 @@ public class RoleRepository {
         return role;
     }
 
-    Set<Role> findRolesByCode(Set<String> roles, String tenantId) {
+    public Set<Role> findRolesByCode(Set<String> roles, String tenantId) {
 
         String url = host + path;
         List<ModuleDetail> moduleDetail = new ArrayList<ModuleDetail>();
