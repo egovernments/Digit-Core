@@ -10,8 +10,10 @@ All notable changes to this module will be documented in this file.
 - DB-health pause/resume monitor: the single container is paused while the datasource is unreachable and resumed on recovery
 - Per-record poison isolation: a failing bulk (bare JSON array) message is split so only the offending record is dead-lettered while its siblings commit
 - Batch persist optimization: rows aggregated per QueryMap across all messages into a single order-preserving `batchUpdate`
-- Idempotent service configs: added `ON CONFLICT (uuid) DO NOTHING` to inserts to support safe redelivery / DLQ replay
+- Redelivery and dead-letter replay are safe for inserts that use `ON CONFLICT (uuid) DO NOTHING`
 - New config keys: `persister.batch.topics`, `persister.dead-letter.*`, `persister.db-health.check-interval-ms`, `persister.custom.executor.*`, `persister.batch.parallel-topic-processing.thread-pool-size`, and the live-read `persister.kafka.*` consumer tuning knobs
+- Consumer also pauses while the database is read-only
+- Every mapping of a topic runs in batch mode; a field missing from the message is saved as NULL; rows that cannot be built go to the dead-letter topic
 
 ## 2.9.3 - 2026-03-16
 - Upgraded Spring Boot version from 3.2.2 to 3.4.5 to fix HIGH/CRITICAL CVEs

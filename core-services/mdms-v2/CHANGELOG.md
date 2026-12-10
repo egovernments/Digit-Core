@@ -7,6 +7,8 @@ All notable changes to this module will be documented in this file.
 - Brought the central-instance changes (2.10.0, 2.10.1) to master, on top of master's 1.3.5 security upgrades and the count API
 - Count API resolves the tenant schema the same way as search (central instance)
 - Upgraded tracer to 2.9.3-SNAPSHOT (correlationId and tenantId carried on Kafka messages)
+- Upgraded services-common to 2.9.1
+- With no `SCHEMA_NAME`, `migrate.sh` runs Flyway on `DB_URL` as on master
 
 ## 2.10.1 - 2026-03-10
 - Upgraded tracer version to handle DataAccessException errors through `ExceptionAdvise`
