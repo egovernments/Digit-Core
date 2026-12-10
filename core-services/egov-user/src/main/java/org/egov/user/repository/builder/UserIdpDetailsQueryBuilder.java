@@ -58,4 +58,14 @@ public final class UserIdpDetailsQueryBuilder {
     public static final String CHECK_TOKEN_REPLAY =
             "SELECT COUNT(*) FROM eg_user_idp_details "
             + "WHERE tokenid = :tokenid AND tenantid = :tenantid";
+
+    /** Records a used tokenId; inserts nothing if the same tokenId was already used in the tenant. */
+    public static final String INSERT_USED_TOKEN =
+            "INSERT INTO eg_user_idp_used_token (tokenid, tenantid, expiresat) "
+            + "VALUES (:tokenid, :tenantid, :expiresat) "
+            + "ON CONFLICT (tokenid, tenantid) DO NOTHING";
+
+    /** Removes used tokenIds that expired before the cutoff. */
+    public static final String DELETE_EXPIRED_USED_TOKENS =
+            "DELETE FROM eg_user_idp_used_token WHERE expiresat < :cutoff";
 }

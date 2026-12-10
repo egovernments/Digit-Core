@@ -271,7 +271,7 @@ public class JwtExchangeAuthenticationProvider implements AuthenticationProvider
         }
         
         // Check if token has been used before via service layer
-        if (ssoUserPersistenceService.isTokenReplay(tokenId, tenantId)) {
+        if (ssoUserPersistenceService.isTokenReplay(tokenId, tenantId, jwt.getExpirationTime())) {
             throw new TokenReplayException(tokenId);
         }
     }

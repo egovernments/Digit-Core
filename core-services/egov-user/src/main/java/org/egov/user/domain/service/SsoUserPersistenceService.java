@@ -12,6 +12,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Date;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
 /**
  * Service for managing SSO user persistence operations with token replay protection.
  * 
@@ -40,9 +44,13 @@ public class SsoUserPersistenceService {
 
     private static final Logger LOG = LoggerFactory.getLogger(SsoUserPersistenceService.class);
     private static final String CURRENT_TOKEN_CONSTRAINT = "eg_user_idp_details_tokenid_tenantid_key";
+    private static final long USED_TOKEN_CLEANUP_INTERVAL_MS = TimeUnit.MINUTES.toMillis(10);
+    // extra day after expiry covers clock and time zone differences
+    private static final long USED_TOKEN_KEEP_AFTER_EXPIRY_MS = TimeUnit.DAYS.toMillis(1);
 
     private final UserService userService;
     private final UserIdpDetailsRepository userIdpDetailsRepository;
+    private final AtomicLong nextUsedTokenCleanupAt = new AtomicLong();
 
     public SsoUserPersistenceService(UserService userService,
                                      UserIdpDetailsRepository userIdpDetailsRepository) {
@@ -172,6 +180,52 @@ public class SsoUserPersistenceService {
             LOG.error("Error checking token replay for tokenId={}, tenantId={}", tokenId, tenantId, e);
             // Fail secure: if we can't check, assume it's a replay to be safe
             return true;
+        }
+    }
+
+    /**
+     * Checks if a JWT token ID has already been used and, if not, records it as used until it expires.
+     *
+     * <p>{@link #isTokenReplay(String, String)} only sees the latest tokenId of each user, so an
+     * earlier token of the same user that has not expired yet is caught by the used-token record.
+     * The record is written before the DIGIT token is issued; a token whose first login failed
+     * after this point is still treated as used.
+     *
+     * @param tokenId the JWT token ID (jti or uti claim)
+     * @param tenantId the tenant identifier to scope the check
+     * @param expiresAt expiry of the IdP token (exp claim)
+     * @return true if the tokenId has been used before or if the database check fails, false otherwise
+     */
+    public boolean isTokenReplay(String tokenId, String tenantId, Date expiresAt) {
+        if (isTokenReplay(tokenId, tenantId)) {
+            return true;
+        }
+        removeExpiredUsedTokensIfDue();
+        // a token without exp is kept for a day so the NOT NULL column never blocks the login
+        if (expiresAt == null) {
+            expiresAt = new Date(System.currentTimeMillis() + USED_TOKEN_KEEP_AFTER_EXPIRY_MS);
+        }
+        try {
+            // remember each used token until it expires; the insert is skipped if it is already there
+            return !userIdpDetailsRepository.markTokenUsed(tokenId, tenantId, expiresAt);
+        } catch (Exception e) {
+            LOG.error("Error recording used token for tokenId={}, tenantId={}", tokenId, tenantId, e);
+            // if it cannot be recorded, reject the login the same way the check above does
+            return true;
+        }
+    }
+
+    private void removeExpiredUsedTokensIfDue() {
+        long now = System.currentTimeMillis();
+        long due = nextUsedTokenCleanupAt.get();
+        // one cleanup per interval per pod; a failed cleanup waits for the next interval
+        if (now < due || !nextUsedTokenCleanupAt.compareAndSet(due, now + USED_TOKEN_CLEANUP_INTERVAL_MS)) {
+            return;
+        }
+        try {
+            userIdpDetailsRepository.deleteUsedTokensExpiredBefore(new Date(now - USED_TOKEN_KEEP_AFTER_EXPIRY_MS));
+        } catch (Exception e) {
+            LOG.warn("Could not remove expired used tokens", e);
         }
     }
 }
