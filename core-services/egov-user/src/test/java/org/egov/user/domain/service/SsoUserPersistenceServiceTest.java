@@ -10,6 +10,7 @@ import org.egov.user.persistence.repository.UserIdpDetailsRepository;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.runners.MockitoJUnitRunner;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -298,5 +299,75 @@ public class SsoUserPersistenceServiceTest {
         assertNotNull(result);
         verify(userService).updateWithoutOtpValidation(testUser, testRequestInfo, true);
         verify(userIdpDetailsRepository).upsert(detailsWithEmptyTokenId, TENANT_ID);
+    }
+
+    @Test
+    public void testIsTokenReplayWithExpiry_FirstUse_RecordsTokenAndReturnsFalse() {
+        Date expiresAt = new Date(System.currentTimeMillis() + 3600000);
+        when(userIdpDetailsRepository.isTokenReplay(TOKEN_ID, TENANT_ID)).thenReturn(false);
+        when(userIdpDetailsRepository.markTokenUsed(TOKEN_ID, TENANT_ID, expiresAt)).thenReturn(true);
+
+        boolean result = ssoUserPersistenceService.isTokenReplay(TOKEN_ID, TENANT_ID, expiresAt);
+
+        assertFalse(result);
+        verify(userIdpDetailsRepository).markTokenUsed(TOKEN_ID, TENANT_ID, expiresAt);
+    }
+
+    @Test
+    public void testIsTokenReplayWithExpiry_AlreadyRecorded_ReturnsTrue() {
+        Date expiresAt = new Date(System.currentTimeMillis() + 3600000);
+        when(userIdpDetailsRepository.isTokenReplay(TOKEN_ID, TENANT_ID)).thenReturn(false);
+        when(userIdpDetailsRepository.markTokenUsed(TOKEN_ID, TENANT_ID, expiresAt)).thenReturn(false);
+
+        boolean result = ssoUserPersistenceService.isTokenReplay(TOKEN_ID, TENANT_ID, expiresAt);
+
+        assertTrue(result);
+    }
+
+    @Test
+    public void testIsTokenReplayWithExpiry_LatestTokenOfUser_ReturnsTrueWithoutRecording() {
+        when(userIdpDetailsRepository.isTokenReplay(TOKEN_ID, TENANT_ID)).thenReturn(true);
+
+        boolean result = ssoUserPersistenceService.isTokenReplay(TOKEN_ID, TENANT_ID, new Date());
+
+        assertTrue(result);
+        verify(userIdpDetailsRepository, never()).markTokenUsed(anyString(), anyString(), any(Date.class));
+    }
+
+    @Test
+    public void testIsTokenReplayWithExpiry_RecordError_FailSecure() {
+        when(userIdpDetailsRepository.isTokenReplay(TOKEN_ID, TENANT_ID)).thenReturn(false);
+        when(userIdpDetailsRepository.markTokenUsed(anyString(), anyString(), any(Date.class)))
+                .thenThrow(new RuntimeException("Database connection failed"));
+
+        boolean result = ssoUserPersistenceService.isTokenReplay(TOKEN_ID, TENANT_ID, new Date());
+
+        assertTrue(result);
+    }
+
+    @Test
+    public void testIsTokenReplayWithExpiry_CleanupRunsOncePerInterval() {
+        when(userIdpDetailsRepository.markTokenUsed(anyString(), anyString(), any(Date.class))).thenReturn(true);
+        long before = System.currentTimeMillis();
+
+        ssoUserPersistenceService.isTokenReplay("token-1", TENANT_ID, new Date());
+        ssoUserPersistenceService.isTokenReplay("token-2", TENANT_ID, new Date());
+
+        ArgumentCaptor<Date> cutoff = ArgumentCaptor.forClass(Date.class);
+        verify(userIdpDetailsRepository, times(1)).deleteUsedTokensExpiredBefore(cutoff.capture());
+        long oneDayMs = 24L * 60 * 60 * 1000;
+        assertTrue(cutoff.getValue().getTime() >= before - oneDayMs);
+        assertTrue(cutoff.getValue().getTime() <= System.currentTimeMillis() - oneDayMs);
+    }
+
+    @Test
+    public void testIsTokenReplayWithExpiry_CleanupError_DoesNotBlockLogin() {
+        when(userIdpDetailsRepository.deleteUsedTokensExpiredBefore(any(Date.class)))
+                .thenThrow(new RuntimeException("lock timeout"));
+        when(userIdpDetailsRepository.markTokenUsed(anyString(), anyString(), any(Date.class))).thenReturn(true);
+
+        boolean result = ssoUserPersistenceService.isTokenReplay(TOKEN_ID, TENANT_ID, new Date());
+
+        assertFalse(result);
     }
 }

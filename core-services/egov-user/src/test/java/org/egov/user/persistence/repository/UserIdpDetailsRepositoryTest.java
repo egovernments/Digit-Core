@@ -166,5 +166,45 @@ public class UserIdpDetailsRepositoryTest {
 
         assertFalse(replay);
     }
+
+    @Test
+    public void markTokenUsed_WhenInserted_ReturnsTrue() {
+        Date expiresAt = new Date(System.currentTimeMillis() + 3600000);
+        when(jdbcTemplate.update(anyString(), anyMap())).thenReturn(1);
+
+        boolean firstUse = repository.markTokenUsed("token-1", "pb", expiresAt);
+
+        assertTrue(firstUse);
+        ArgumentCaptor<Map> paramsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(jdbcTemplate).update(eq(UserIdpDetailsQueryBuilder.INSERT_USED_TOKEN), paramsCaptor.capture());
+        Map<String, Object> params = paramsCaptor.getValue();
+        assertEquals("token-1", params.get("tokenid"));
+        assertEquals("pb", params.get("tenantid"));
+        assertEquals(expiresAt, params.get("expiresat"));
+        assertTrue(UserIdpDetailsQueryBuilder.INSERT_USED_TOKEN.contains("eg_user_idp_used_token"));
+        assertTrue(UserIdpDetailsQueryBuilder.INSERT_USED_TOKEN.contains("ON CONFLICT (tokenid, tenantid) DO NOTHING"));
+    }
+
+    @Test
+    public void markTokenUsed_WhenAlreadyRecorded_ReturnsFalse() {
+        when(jdbcTemplate.update(anyString(), anyMap())).thenReturn(0);
+
+        boolean firstUse = repository.markTokenUsed("token-1", "pb", new Date());
+
+        assertFalse(firstUse);
+    }
+
+    @Test
+    public void deleteUsedTokensExpiredBefore_PassesCutoff() {
+        Date cutoff = new Date(System.currentTimeMillis() - 86400000L);
+        when(jdbcTemplate.update(anyString(), anyMap())).thenReturn(3);
+
+        int removed = repository.deleteUsedTokensExpiredBefore(cutoff);
+
+        assertEquals(3, removed);
+        ArgumentCaptor<Map> paramsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(jdbcTemplate).update(eq(UserIdpDetailsQueryBuilder.DELETE_EXPIRED_USED_TOKENS), paramsCaptor.capture());
+        assertEquals(cutoff, paramsCaptor.getValue().get("cutoff"));
+    }
 }
 

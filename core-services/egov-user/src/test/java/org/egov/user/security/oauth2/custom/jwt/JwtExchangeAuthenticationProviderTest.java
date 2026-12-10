@@ -101,7 +101,7 @@ public class JwtExchangeAuthenticationProviderTest {
                                             .active(true)
                                             .build();
                                 });
-                when(ssoUserPersistenceService.isTokenReplay(anyString(), anyString())).thenReturn(false);
+                when(ssoUserPersistenceService.isTokenReplay(anyString(), anyString(), any(Date.class))).thenReturn(false);
                 when(authProperties.getProviders()).thenReturn(Collections.singletonList(provider));
                 when(oidcProviderSupplier.getProviders()).thenReturn(Collections.singletonList(provider));
                 when(provider.getId()).thenReturn("oidc-azure");
@@ -1090,7 +1090,7 @@ public class JwtExchangeAuthenticationProviderTest {
                                 .roles(Collections.emptySet()).tenantId(TENANT_PB).build();
 
                 when(jwtValidationService.validate(anyString(), anyString())).thenReturn(jwt);
-                when(ssoUserPersistenceService.isTokenReplay(anyString(), anyString())).thenReturn(true);
+                when(ssoUserPersistenceService.isTokenReplay(anyString(), anyString(), any(Date.class))).thenReturn(true);
                 when(userService.getUniqueUser(anyString(), anyString(), anyString(), any())).thenReturn(user);
 
                 authenticationProvider.authenticate(authenticationToken);
@@ -1638,7 +1638,7 @@ public class JwtExchangeAuthenticationProviderTest {
                 when(jwtValidationService.validate(eq(token), eq(TENANT_PB))).thenReturn(jwt);
                 
                 // Mock token replay detection
-                when(ssoUserPersistenceService.isTokenReplay(anyString(), anyString()))
+                when(ssoUserPersistenceService.isTokenReplay(anyString(), anyString(), any(Date.class)))
                                 .thenReturn(true);
 
                 try {

@@ -90,4 +90,34 @@ public class UserIdpDetailsRepository {
         return count != null && count > 0;
     }
 
+    /**
+     * Records a tokenId as used until it expires.
+     *
+     * @param tokenId the JWT token ID (jti/uti)
+     * @param tenantId the tenant ID
+     * @param expiresAt expiry of the IdP token
+     * @return true if this is the first use of the tokenId in the tenant, false if it was already recorded
+     */
+    public boolean markTokenUsed(String tokenId, String tenantId, Date expiresAt) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("tokenid", tokenId);
+        params.put("tenantid", tenantId);
+        params.put("expiresat", expiresAt);
+
+        return namedParameterJdbcTemplate.update(UserIdpDetailsQueryBuilder.INSERT_USED_TOKEN, params) > 0;
+    }
+
+    /**
+     * Removes used tokenIds that expired before the cutoff.
+     *
+     * @param cutoff rows with an earlier expiry are removed
+     * @return number of rows removed
+     */
+    public int deleteUsedTokensExpiredBefore(Date cutoff) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("cutoff", cutoff);
+
+        return namedParameterJdbcTemplate.update(UserIdpDetailsQueryBuilder.DELETE_EXPIRED_USED_TOKENS, params);
+    }
+
 }
