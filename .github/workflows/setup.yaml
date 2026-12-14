@@ -96,6 +96,7 @@ on:
           - HDDF-2588-impl
           - HDDF-5066-single-user-login
           - HLM-2829
+          - HOTFIX/master-hcm-core-changes
           - IRP
           - JithendarKumar-eGov-patch-1
           - MDMS-v2-2.9LTS
@@ -216,6 +217,7 @@ on:
           - chore/accesscontrol-version
           - chore/codeowner-update
           - chore/idgen-sequence-name-validation
+          - chore/sync-trivy-dashboard-develop
           - client-library
           - client-library-13
           - client-library-2
@@ -232,8 +234,6 @@ on:
           - client-library-changes-8
           - code-of-conduct
           - codeQL-hook
-          - codegen-2.0
-          - codegen-fix
       auth_mode:
         description: "Code Build /actions sign-in method (full mode; defaults to your last pick)"
         type: choice
