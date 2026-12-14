@@ -55,10 +55,10 @@ public final class DbExceptionClassifier {
                 sqlState.startsWith("08")   // connection exception
                 // Operator intervention: admin/crash shutdown, cannot_connect_now, database_dropped.
                 // The server is going away, so the in-place retry path (paired with the pause-on-DB-health
-                // backstop) is right. EXCLUDING 57014 query_canceled, which is a per-statement
-                // cancellation or timeout, not an outage: the next attempt is likely to be cancelled the
-                // same way, so retrying it in place can loop indefinitely. It must fall through to the
-                // bounded DLQ / parking flow instead.
+                // backstop) is right. 57014 query_canceled is left out of this rule: it is one statement
+                // cancelled or timed out, not an outage, so it was meant to go to the bounded DLQ / parking
+                // flow. But JdbcTemplate turns 57014 into QueryTimeoutException, which the name check below
+                // treats as TRANSIENT, so a timed-out write is still retried in place.
                 || (sqlState.startsWith("57") && !"57014".equals(sqlState))
                 || "25006".equals(sqlState)  // read_only_sql_transaction — see note below
                 || "40001".equals(sqlState)  // serialization_failure
