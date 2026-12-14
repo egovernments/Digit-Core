@@ -251,7 +251,6 @@ on:
           - egov-indexer
           - egov-localization
           - egov-location
-          - egov-malware-detection
           - egov-mdms-service
           - egov-notification-mail
           - egov-notification-sms
@@ -312,6 +311,7 @@ jobs:
   # Resolve the build matrix: every service when all_services is on, else the one
   # picked. Read from the branch being built so new services need no re-sync.
   resolve:
+    name: Resolve services
     # Repo switch DELIVERY_MODE: automatic = auto build+deliver on push; build = auto build+scan
     # on push but NEVER deliver (deliver gate below stays automatic-only); manual/unset = a merge
     # does nothing (dispatch builds by hand). Dispatch always runs regardless.
@@ -379,14 +379,13 @@ jobs:
           echo "image_tag=${BRANCH##*/}-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           echo "Will build: $JSON"
   # One engine call per service, run in parallel (fail-fast:false so a blocked or
-  # failed service doesn't cancel the rest). For all-services each leg publishes
-  # only its own dashboard subtree (publish_home:false) — the shared landing index
-  # is rebuilt once by the `publish` job below, so parallel legs never race on it.
-  # A single-service build keeps publish_home:true (it owns the index itself).
+  # failed service doesn't cancel the rest). The Trivy gate blocks CRITICALs;
+  # findings go to the job summary and the security dashboard ingest.
   build:
+    name: Build
     needs: resolve
     permissions:
-      contents: write
+      contents: read
       id-token: write
     strategy:
       fail-fast: false
@@ -400,23 +399,19 @@ jobs:
       runs_on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
       enable_trivy: true
       scan_branches: ${{ vars.TRIVY_SCAN_BRANCHES }}
-      publish_home: ${{ !inputs.all_services }}
-      # Setup sets this to false for build-only repos without a dashboard (Pages).
-      # The Trivy gate still runs; findings go to the job summary. Default: dashboard on.
-      publish_dashboard: true
     secrets:
       DOCKER_USERNAME: ${{ vars.DOCKER_USERNAME }}
       DOCKER_ACCESS_TOKEN: ${{ secrets.DOCKER_ACCESS_TOKEN }}
-      # Optional: lets the build push the gh-pages dashboard as the GitHub App
-      # (on its ruleset bypass) where github-actions[bot] is blocked. Unset → GITHUB_TOKEN.
-      build_app_client_id: ${{ secrets.BUILD_APP_CLIENT_ID }}
-      build_app_private_key: ${{ secrets.BUILD_APP_PRIVATE_KEY }}
       # Streams each code/image scan (findings + score + gate) to the central security
       # dashboard. Org-level secret; ingest is skipped when it is unset.
       dashboard_ingest_token: ${{ secrets.DASHBOARD_INGEST_TOKEN }}
+      # Container-scoped (create+write) SAS for the private security-reports blob
+      # store (durable source of record). Per-repo secret; upload skipped when unset.
+      SECURITY_REPORTS_WRITE_SAS: ${{ secrets.SECURITY_REPORTS_WRITE_SAS }}
   # Deliver: on a develop/master build, promote each built service to its env's Kargo
   # stage. No-op unless KARGO_STAGES is set. Auto-promotes to DEV (unified-dev).
   deliver:
+    name: Deliver to Kargo (DEV)
     needs: [resolve, build]
     if: ${{ needs.build.result == 'success' && vars.DELIVERY_MODE == 'automatic' && vars.KARGO_STAGES != '' && contains(fromJSON('["develop","master"]'), inputs.build_branch || github.ref_name) }}
     strategy:
@@ -432,45 +427,22 @@ jobs:
       kargo_url: ${{ vars.KARGO_URL }}
       kargo_stages: ${{ vars.KARGO_STAGES }}
     secrets: inherit
-  # All-services: rebuild the dashboard landing index once (from every service's
-  # summary the parallel legs published) and roll up the overall outcome.
+  # All-services: roll up the overall outcome into the run summary.
   publish:
+    name: Build summary (all services)
     needs: [resolve, build]
     if: ${{ always() && inputs.all_services }}
     runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
     permissions:
-      contents: write
+      contents: read
     steps:
-      - name: Checkout build branch
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          ref: ${{ inputs.build_branch }}
-      # Push the dashboard home as the GitHub App when creds are set (ruleset
-      # bypass); no creds → steps skip and GITHUB_TOKEN is used. ${PK:+yes} never
-      # echoes the key.
-      - name: Detect Pages app creds
-        id: pages_creds
+      - name: Roll-up
         env:
-          PK: ${{ secrets.BUILD_APP_PRIVATE_KEY }}
-        run: echo "have=${PK:+yes}" >> "$GITHUB_OUTPUT"
-      - name: Mint Pages push token
-        id: pages_token
-        if: steps.pages_creds.outputs.have == 'yes'
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          client-id: ${{ secrets.BUILD_APP_CLIENT_ID }}
-          private-key: ${{ secrets.BUILD_APP_PRIVATE_KEY }}
-      - name: Refresh dashboard home + roll-up
-        env:
-          GH_TOKEN: ${{ steps.pages_token.outputs.token || github.token }}
           RESULT: ${{ needs.build.result }}
           SERVICES: ${{ needs.resolve.outputs.services }}
           BRANCH: ${{ inputs.build_branch }}
         run: |
           set -euo pipefail
-          if [ -f .trivy/dashboard/publish.sh ]; then
-            bash .trivy/dashboard/publish.sh home || echo "::warning::dashboard home refresh failed"
-          fi
           COUNT=$(printf '%s' "$SERVICES" | jq 'length' 2>/dev/null || echo "?")
           {
             echo "### Build — Code · all services"
@@ -478,5 +450,5 @@ jobs:
             echo "- Branch: \`$BRANCH\`"
             echo "- Services dispatched: **$COUNT** (built in parallel)"
             echo "- Matrix result: **$RESULT** — each service is a separate job above; a red leg means that service's build or Trivy gate failed, the others still ran."
-            echo "- Per-service scan reports: the Trivy dashboard under \`/security/trivy\`."
+            echo "- Per-service scan findings: each build job's summary and the security dashboard (security.digit.org)."
           } >> "$GITHUB_STEP_SUMMARY"
