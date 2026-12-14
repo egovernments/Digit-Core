@@ -414,6 +414,9 @@ jobs:
       # Streams each code/image scan (findings + score + gate) to the central security
       # dashboard. Org-level secret; ingest is skipped when it is unset.
       dashboard_ingest_token: ${{ secrets.DASHBOARD_INGEST_TOKEN }}
+      # Container-scoped (create+write) SAS for the private security-reports blob
+      # store (durable source of record). Per-repo secret; upload skipped when unset.
+      SECURITY_REPORTS_WRITE_SAS: ${{ secrets.SECURITY_REPORTS_WRITE_SAS }}
   # Deliver: on a develop/master build, promote each built service to its env's Kargo
   # stage. No-op unless KARGO_STAGES is set. Auto-promotes to DEV (unified-dev).
   deliver:
