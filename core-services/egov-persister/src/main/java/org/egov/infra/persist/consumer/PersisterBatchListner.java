@@ -143,8 +143,8 @@ public class PersisterBatchListner implements BatchMessageListener<String, Objec
      *
      * <p>Fast path = a single aggregated batch insert. On failure the cause is classified:</p>
      * <ul>
-     *   <li>TRANSIENT (DB/infra unavailable): the whole batch is dead-lettered for bounded retry;
-     *       we do not thrash per-record while the DB is down.</li>
+     *   <li>TRANSIENT (DB/infra unavailable): rethrown, so the offset is not committed and the whole
+     *       batch is retried in place - never dead-lettered or parked; we do not thrash per-record.</li>
      *   <li>otherwise: fall back to per-record persistence so the good records commit and only the
      *       offending record(s) are dead-lettered (R1 — one bad record must not fail the others).
      *       A row whose primary key is already stored comes back BENIGN and is counted as success;

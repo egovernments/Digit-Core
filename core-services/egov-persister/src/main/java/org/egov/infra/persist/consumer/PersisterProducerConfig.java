@@ -43,19 +43,20 @@ public class PersisterProducerConfig {
 	 * Persister-local Kafka error handler used by both consumer containers (replaces the shared tracer
 	 * handler, which committed offsets on a thrown listener exception and so lost the record).
 	 *
-	 * <p>It fires only when a listener itself throws — which in this design happens only when a durable
-	 * DLQ publish fails. It retries a few times (the broker may recover) and, on exhaustion, durably
-	 * parks the raw record via a blocking send that throws on failure, so the offset is NOT committed
-	 * until the record is parked (no silent loss). Deserialization-poison records are non-retryable by
-	 * default in DefaultErrorHandler and are parked immediately rather than looping.</p>
+	 * <p>It fires when a listener throws: on a transient DB failure (retried, never parked - see below)
+	 * or when a durable DLQ publish fails. For the latter it retries a few times (the broker may recover)
+	 * and, on exhaustion, durably parks the raw record via a blocking send that throws on failure, so the
+	 * offset is NOT committed until the record is parked (no silent loss). Deserialization-poison records
+	 * are non-retryable by default in DefaultErrorHandler and are parked immediately rather than looping.</p>
 	 */
 	@Bean
 	public DefaultErrorHandler persisterErrorHandler(CustomKafkaTemplate customKafkaTemplate,
 			@Value("${persister.dead-letter.reprocess.error-topic}") String parkingTopic) {
 		ConsumerRecordRecoverer recoverer = (record, ex) -> {
 			// A transient failure must NEVER be parked (the record is good, the DB was just down): rethrow
-			// so the container re-seeks and keeps retrying until the DB recovers. In practice the unlimited
-			// back-off below means a transient failure never reaches the recoverer at all - this is a guard.
+			// so the container re-seeks and keeps retrying until the DB recovers. The single-record container
+			// never gets here (unlimited back-off below), but the batch container does: Spring's batch fallback
+			// uses the default 5-try back-off, so after each round this throw re-seeks the batch.
 			if (DbExceptionClassifier.classify(ex) == DbExceptionClassifier.Kind.TRANSIENT) {
 				throw new IllegalStateException("DB still unavailable - refusing to park transient failure, will retry", ex);
 			}
@@ -73,8 +74,9 @@ public class PersisterProducerConfig {
 		// Default back-off (permanent/poison): a modest ceiling, then park - the poison backstop (R4).
 		DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, new FixedBackOff(2000L, 5L));
 		// Transient failures (DB/infra down): retry in place indefinitely with back-off so a good record is
-		// never parked for an outage - the offset only advances once it finally persists. Consumption is
-		// paused by the DB-health monitor while the datasource is down, so this is not a hot spin.
+		// never parked for an outage - the offset only advances once it finally persists. This applies to the
+		// single-record container only; the DB-health monitor pauses it while the datasource is down, so this
+		// is not a hot spin. The batch container is not paused and retries in rounds (see the recoverer).
 		handler.setBackOffFunction((record, ex) ->
 				DbExceptionClassifier.classify(ex) == DbExceptionClassifier.Kind.TRANSIENT
 						? new FixedBackOff(2000L, FixedBackOff.UNLIMITED_ATTEMPTS)
