@@ -1,6 +1,9 @@
 # Changelog
 All notable changes to this module will be documented in this file.
 
+## Unreleased
+- Variables used in `derived` mapping formulas are read as numbers. A value that is not a number fails the request with the name of the variable.
+
 ## 1.2.3 - 2023-09-13
 Central Instance Library Integration
 
