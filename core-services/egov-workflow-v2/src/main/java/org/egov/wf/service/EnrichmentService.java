@@ -13,6 +13,7 @@ import org.egov.mdms.model.MdmsCriteria;
 import org.egov.mdms.model.MdmsCriteriaReq;
 import org.egov.mdms.model.ModuleDetail;
 import org.egov.tracer.model.CustomException;
+import org.egov.wf.config.WorkflowConfig;
 import org.egov.wf.util.WorkflowUtil;
 import org.egov.wf.web.models.*;
 import org.egov.wf.web.models.user.UserSearchRequest;
@@ -40,6 +41,9 @@ public class EnrichmentService {
 
     @Autowired
     private RestTemplate restTemplate;
+
+    @Autowired
+    private WorkflowConfig config;
 
     @Value("${egov.mdms.host}")
     private String mdmsHost;
@@ -128,8 +132,13 @@ public class EnrichmentService {
      */
     public void enrichUsers(RequestInfo requestInfo,List<ProcessStateAndAction> processStateAndActions){
         List<String> uuids = new LinkedList<>();
+        Set<String> tenantIds = new HashSet<>();
 
         processStateAndActions.forEach(processStateAndAction -> {
+
+            tenantIds.add(processStateAndAction.getProcessInstanceFromRequest().getTenantId());
+            if(processStateAndAction.getProcessInstanceFromDb() != null)
+                tenantIds.add(processStateAndAction.getProcessInstanceFromDb().getTenantId());
 
             if(!CollectionUtils.isEmpty(processStateAndAction.getProcessInstanceFromRequest().getAssignes()))
                 uuids.addAll(processStateAndAction.getProcessInstanceFromRequest().getAssignes().stream().map(User::getUuid).collect(Collectors.toSet()));
@@ -144,7 +153,7 @@ public class EnrichmentService {
         });
 
 
-        Map<String,User> idToUserMap = userService.searchUser(requestInfo,uuids);
+        Map<String,User> idToUserMap = userService.searchUser(getUserSearchTenantId(tenantIds), requestInfo,uuids);
         Map<String,String> errorMap = new HashMap<>();
         processStateAndActions.forEach(processStateAndAction -> {
 
@@ -174,14 +183,17 @@ public class EnrichmentService {
      */
     public void enrichUsersFromSearch(RequestInfo requestInfo,List<ProcessInstance> processInstances){
         List<String> uuids = new LinkedList<>();
+        Set<String> tenantIds = new HashSet<>();
         processInstances.forEach(processInstance -> {
+
+            tenantIds.add(processInstance.getTenantId());
 
             if(!CollectionUtils.isEmpty(processInstance.getAssignes()))
                 uuids.addAll(processInstance.getAssignes().stream().map(User::getUuid).collect(Collectors.toList()));
 
             uuids.add(processInstance.getAssigner().getUuid());
         });
-        Map<String,User> idToUserMap = userService.searchUser(requestInfo,uuids);
+        Map<String,User> idToUserMap = userService.searchUser(getUserSearchTenantId(tenantIds), requestInfo,uuids);
         Map<String,String> errorMap = new HashMap<>();
         processInstances.forEach(processInstance -> {
 
@@ -196,6 +208,23 @@ public class EnrichmentService {
         });
         if(!errorMap.isEmpty())
             throw new CustomException(errorMap);
+    }
+
+
+    /**
+     * Tenant to send in the user search. Only a central instance sends one, and then all
+     * the process instances of the call must belong to the same tenant.
+     * @param tenantIds tenantIds of the process instances of the call
+     * @return the tenantId, or null when no tenantId is to be sent
+     */
+    private String getUserSearchTenantId(Set<String> tenantIds){
+        if(!config.getIsEnvironmentCentralInstance())
+            return null;
+        tenantIds.remove(null);
+        if(tenantIds.size() > 1)
+            throw new CustomException("EG_WF_USER_SEARCH_TENANT_ERR",
+                    "All process instances must belong to the same tenant to search users on a central instance, found: " + tenantIds);
+        return tenantIds.isEmpty() ? null : tenantIds.iterator().next();
     }
 
 

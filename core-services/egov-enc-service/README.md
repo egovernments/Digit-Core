@@ -65,3 +65,11 @@ NA
 
 ### Kafka Producers
 NA
+
+## ⚠️ Flyway Migration Note
+
+Starting from version 2.10.0, the Flyway migration for `egov_enc_service` no longer assumes the default `public` schema. The old script `V20180607185601__eg_enc.sql` was replaced by `V20250519185601__eg_enc.sql`, which creates the same tables only if they do not exist.
+
+`migrate.sh` runs Flyway with `-ignoreMigrationPatterns='*:missing'`. A deployment that already applied `V20180607185601` therefore upgrades with no manual step: Flyway skips the old history row and the new script finds the tables already there.
+
+Do not add `V20180607185601__eg_enc.sql` back. It starts with `DROP TABLE`, and with `-outOfOrder=true` it would run on databases that have only the new script and delete all encryption keys.

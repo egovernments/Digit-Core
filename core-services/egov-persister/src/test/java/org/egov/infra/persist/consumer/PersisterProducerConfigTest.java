@@ -4,15 +4,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.egov.tracer.kafka.CustomKafkaTemplate;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
 @ContextConfiguration(classes = {PersisterProducerConfig.class, KafkaProperties.class})
 @ExtendWith(SpringExtension.class)
+@TestPropertySource(properties = "persister.dead-letter.reprocess.error-topic=test-deadletter")
 class PersisterProducerConfigTest {
+    // needed by the persisterErrorHandler bean in PersisterProducerConfig
+    @MockBean
+    private CustomKafkaTemplate<String, Object> customKafkaTemplate;
+
     @Autowired
     private KafkaProperties kafkaProperties;
 

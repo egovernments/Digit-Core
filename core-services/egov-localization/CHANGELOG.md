@@ -2,6 +2,13 @@
 # Changelog
 All notable changes to this module will be documented in this file.
 
+## 2.9.4 - 2026-12-07
+- Search: `module` is optional and accepts a comma-separated list of modules; every write (`_create`, `_update`, `_upsert`, `_delete`) clears the module-less cache key and the keys of each module it wrote
+- Messages for a tenant and locale are read as a stream with a fetch size, instead of loading the full list at once (heap fix)
+- Out-of-memory guard: a search without `module` is refused when the tenant and locale has more than `localization.search.module.absent.max.messages` messages; Redis entries above `localization.cache.max.entry.bytes` bytes are not cached. Both are off (0) by default; HCM sets 200,000 and 10 MB
+- `_upsert` goes through Kafka when `localization.upsert.async.enabled=true` (off by default) and is applied by a single-threaded batch consumer; on Kafka failure it falls back to the direct write. Topics are created at startup if absent (`localization.upsert.topic.replication.factor=1` by default). Each queued record is handled on its own: a failing record gets an error reply and does not hold up the others, and a record whose caller has already timed out is skipped
+- JDBC batch inserts and updates
+
 ## 2.9.3 - 2026-03-16
 - Upgraded Spring Boot version from 3.2.2 to 3.4.5 to fix HIGH/CRITICAL CVEs
 - Upgraded tracer, services-common, mdms-client, enc-client library versions

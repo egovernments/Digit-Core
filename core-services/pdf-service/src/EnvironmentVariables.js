@@ -1,5 +1,7 @@
 const envVariables = {
   MAX_NUMBER_PAGES: process.env.MAX_NUMBER_PAGES || 80,
+  // "true" keeps "NA" when a function mapping fails (HCM); default fails the PDF like master
+  FUNCTION_MAPPING_ERROR_AS_NA: process.env.FUNCTION_MAPPING_ERROR_AS_NA === "true",
   EGOV_LOCALISATION_HOST:
     process.env.EGOV_LOCALISATION_HOST || "http://egov-localization:8080/",
   EGOV_LOCALISATION_SEARCH:
@@ -27,13 +29,13 @@ const envVariables = {
   EGOV_EXTERNAL_HOST: process.env.EGOV_EXTERNAL_HOST || "https://dev.digit.org/" ,
   IS_ENVIRONMENT_CENTRAL_INSTANCE: process.env.IS_ENVIRONMENT_CENTRAL_INSTANCE || false,
   STATE_SCHEMA_INDEX_POSITION_TENANTID: process.env.STATE_SCHEMA_INDEX_POSITION_TENANTID || 1,
+  STATE_LEVEL_TENANT_ID_LENGTH: process.env.STATE_LEVEL_TENANT_ID_LENGTH || 1,
   SAVE_PDF_DIR: process.env.SAVE_PDF_DIR || '/mnt/pdf/',
   DEFAULT_LOCALISATION_LOCALE:
     process.env.DEFAULT_LOCALISATION_LOCALE || "en_IN",
     DEFAULT_LOCALISATION_TENANT:
     process.env.DEFAULT_LOCALISATION_TENANT || "pb",
     DATA_CONFIG_URLS: process.env.DATA_CONFIG_URLS ,
-    FORMAT_CONFIG_URLS: process.env.FORMAT_CONFIG_URLS ,
-    STATE_LEVEL_TENANT_ID: process.env.STATE_LEVEL_TENANT_ID || "pg"
+    FORMAT_CONFIG_URLS: process.env.FORMAT_CONFIG_URLS
 };
 export default envVariables;

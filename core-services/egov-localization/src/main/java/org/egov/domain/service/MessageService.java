@@ -44,6 +44,7 @@ import org.springframework.util.CollectionUtils;
 //@Slf4j
 public class MessageService {
 	private static final String ENGLISH_INDIA = "en_IN";
+    private  static final String MOUDLE = "default";
 	private MessageRepository messageRepository;
 	private MessageCacheRepository messageCacheRepository;
 
@@ -131,7 +132,6 @@ public class MessageService {
                         && message.getTenant().equals(tenantId))
                     .collect(Collectors.toList());
             }
-
         }
         return messages;
 
@@ -154,23 +154,31 @@ public class MessageService {
 
 	private void bustCacheEntriesForMessageIdentities(Tenant tenant, List<MessageIdentity> messageIdentities) {
 		messageIdentities.stream().map(MessageIdentity::getLocale).distinct()
-				.forEach(locale -> bustCacheEntry(tenant, locale));
+				.forEach(locale -> bustCacheEntry(tenant, locale, moduleToBust(messageIdentities, locale)));
 	}
 
-	private void bustCacheEntry(Tenant tenant, String locale) {
-		messageCacheRepository.bustCacheEntry(locale, tenant);
+	/** The one module written for this locale, or null (clear every module key) when the write spans several. */
+	private String moduleToBust(List<MessageIdentity> messageIdentities, String locale) {
+		final Set<String> modules = messageIdentities.stream().filter(identity -> Objects.equals(locale, identity.getLocale()))
+				.map(MessageIdentity::getModule).collect(Collectors.toSet());
+		return modules.size() == 1 ? modules.iterator().next() : null;
+	}
+
+	private void bustCacheEntry(Tenant tenant, String locale, String module) {
+		messageCacheRepository.bustCacheEntry(locale, tenant, module);
 	}
 
 	private List<Message> getMessages(MessageSearchCriteria searchCriteria) {
 		final List<Message> cachedMessages = messageCacheRepository.getComputedMessages(searchCriteria.getLocale(),
-				searchCriteria.getTenantId());
+				searchCriteria.getTenantId(),searchCriteria.getModule()
+            );
 		if (cachedMessages != null) {
 			return cachedMessages;
 		}
 		final List<Message> computedMessages = computeMessageList(searchCriteria.getLocale(),
-				searchCriteria.getTenantId());
+				searchCriteria.getTenantId(), searchCriteria.getModule());
 		messageCacheRepository.cacheComputedMessages(searchCriteria.getLocale(), searchCriteria.getTenantId(),
-				computedMessages);
+				computedMessages, searchCriteria.getModule());
 		return computedMessages;
 	}
 
@@ -204,8 +212,8 @@ public class MessageService {
 		return messageIdentitiesForGivenModule.stream().map(MessageIdentity::getCode).collect(Collectors.toList());
 	}
 
-	private List<Message> computeMessageList(String locale, Tenant tenant) {
-		final Collection<Message> messagesForGivenLocale = getMessagesForGivenLocale(locale, tenant);
+	private List<Message> computeMessageList(String locale, Tenant tenant, String module) {
+		final Collection<Message> messagesForGivenLocale = getMessagesForGivenLocale(locale, tenant, module);
 		List<Message> defaultMessages = getDefaultMessagesForMissingCodes(messagesForGivenLocale);
 		return Stream.concat(messagesForGivenLocale.stream(), defaultMessages.stream())
 				.sorted(Comparator.comparing(Message::getCode)).collect(Collectors.toList());
@@ -213,7 +221,7 @@ public class MessageService {
 
 	private List<Message> getDefaultMessagesForMissingCodes(Collection<Message> messagesForGivenLocale) {
 		final List<Message> messagesInEnglishForDefaultTenant = fetchMessageFromRepository(ENGLISH_INDIA,
-				new Tenant(Tenant.DEFAULT_TENANT));
+				new Tenant(Tenant.DEFAULT_TENANT), MOUDLE);
 
         Set<String> messageCodesInGivenLanguage = new HashSet<>();
 
@@ -225,10 +233,10 @@ public class MessageService {
 				messagesInEnglishForDefaultTenant);
 	}
 
-	private Collection<Message> getMessagesForGivenLocale(String locale, Tenant tenant) {
+	private Collection<Message> getMessagesForGivenLocale(String locale, Tenant tenant, String module) {
 		final Map<String, Message> codeToMessageMap = new HashMap<>();
 		final List<Message> messages = tenant.getTenantHierarchy().stream()
-				.map(tenantItem -> fetchMessageFromRepository(locale, tenantItem)).flatMap(List::stream)
+				.map(tenantItem -> fetchMessageFromRepository(locale, tenantItem, module)).flatMap(List::stream)
 				.collect(Collectors.toList());
 
 		messages.forEach(message -> {
@@ -251,13 +259,13 @@ public class MessageService {
 				.collect(Collectors.toList());
 	}
 
-	private List<Message> fetchMessageFromRepository(String locale, Tenant tenant) {
-		final List<Message> cachedMessages = messageCacheRepository.getMessages(locale, tenant);
+	private List<Message> fetchMessageFromRepository(String locale, Tenant tenant, String module) {
+		final List<Message> cachedMessages = messageCacheRepository.getMessages(locale, tenant, module);
 		if (cachedMessages != null) {
 			return cachedMessages;
 		}
-		final List<Message> messages = messageRepository.findByTenantIdAndLocale(tenant, locale);
-		messageCacheRepository.cacheMessages(locale, tenant, messages);
+		final List<Message> messages = messageRepository.findByTenantIdAndLocaleAndModule(tenant, locale,module);
+		messageCacheRepository.cacheMessages(locale, tenant, messages, module);
 		return messages;
 	}
 

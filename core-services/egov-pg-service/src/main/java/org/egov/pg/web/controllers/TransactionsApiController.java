@@ -4,6 +4,7 @@ package org.egov.pg.web.controllers;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.pg.models.Transaction;
 import org.egov.pg.service.GatewayService;
+import org.egov.pg.service.TransactionAccessService;
 import org.egov.pg.service.TransactionService;
 import org.egov.pg.utils.ResponseInfoFactory;
 import org.egov.pg.web.models.*;
@@ -28,13 +29,15 @@ public class TransactionsApiController {
 
     private final TransactionService transactionService;
     private final GatewayService gatewayService;
+    private final TransactionAccessService transactionAccessService;
 
 
     @Autowired
     public TransactionsApiController(TransactionService transactionService, GatewayService
-            gatewayService) {
+            gatewayService, TransactionAccessService transactionAccessService) {
         this.transactionService = transactionService;
         this.gatewayService = gatewayService;
+        this.transactionAccessService = transactionAccessService;
     }
 
 
@@ -67,9 +70,11 @@ public class TransactionsApiController {
     public ResponseEntity<TransactionResponse> transactionsV1SearchPost(@Valid @RequestBody RequestInfoWrapper
                                                                                 requestInfoWrapper, @Valid
                                                                         @ModelAttribute TransactionCriteria transactionCriteria) {
+        transactionAccessService.validateSearch(requestInfoWrapper.getRequestInfo(), transactionCriteria);
         transactionCriteria.setOffset(0);
         transactionCriteria.setLimit(5);
-        List<Transaction> transactions = transactionService.getTransactions(transactionCriteria);
+        List<Transaction> transactions = transactionAccessService.maskPayerDetails(requestInfoWrapper.getRequestInfo(),
+                transactionService.getTransactions(transactionCriteria));
         ResponseInfo responseInfo = ResponseInfoFactory.createResponseInfoFromRequestInfo(requestInfoWrapper
                 .getRequestInfo(), true);
         TransactionResponse response = new TransactionResponse(responseInfo, transactions);
@@ -90,7 +95,8 @@ public class TransactionsApiController {
                                                                                 requestInfoWrapper, @RequestParam
                                                                                 Map<String,
                                                                                         String> params) {
-        List<Transaction> transactions = transactionService.updateTransaction(requestInfoWrapper.getRequestInfo(), params);
+        List<Transaction> transactions = transactionAccessService.maskPayerDetails(requestInfoWrapper.getRequestInfo(),
+                transactionService.updateTransaction(requestInfoWrapper.getRequestInfo(), params));
         ResponseInfo responseInfo = ResponseInfoFactory.createResponseInfoFromRequestInfo(requestInfoWrapper
                 .getRequestInfo(), true);
         TransactionResponse response = new TransactionResponse(responseInfo, transactions);

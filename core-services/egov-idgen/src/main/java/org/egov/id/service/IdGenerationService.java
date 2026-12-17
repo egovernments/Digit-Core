@@ -64,6 +64,11 @@ public class IdGenerationService {
     //default count value
     public Integer defaultCount = 1;
 
+    // A sequence name is interpolated into SQL as an identifier (it cannot be a bound parameter in
+    // CREATE SEQUENCE), so it must be a plain, optionally schema-qualified, PostgreSQL identifier.
+    private static final Pattern SEQUENCE_NAME_PATTERN =
+            Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,62}(\\.[A-Za-z_][A-Za-z0-9_]{0,62})?$");
+
 
     /**
      * Description : This method to generate idGenerationResponse
@@ -402,6 +407,7 @@ public class IdGenerationService {
 
     private void createSequenceInDb(String sequenceName) throws Exception {
 
+        validateSequenceName(sequenceName);
         StringBuilder query = new StringBuilder("CREATE SEQUENCE ");
         try {
             query = query.append(sequenceName);
@@ -409,6 +415,18 @@ public class IdGenerationService {
         }catch (Exception ex){
             log.error("Error creating new sequence",ex);
         }
+    }
+
+    /**
+     * Description : Rejects any sequence name that is not a plain SQL identifier, so that a name
+     * taken from an id format can never alter the SQL statement it is placed into.
+     *
+     * @param sequenceName
+     */
+    private void validateSequenceName(String sequenceName) {
+        if (sequenceName == null || !SEQUENCE_NAME_PATTERN.matcher(sequenceName).matches())
+            throw new CustomException("INVALID_SEQ_NAME",
+                    "Sequence name in the id format may contain only letters, digits and underscore");
     }
 
     /**
@@ -422,6 +440,7 @@ public class IdGenerationService {
         Integer count = getCount(idRequest);
         List<String> sequenceList = new LinkedList<>();
         List<String> sequenceLists = new LinkedList<>();
+        validateSequenceName(sequenceName);
         // To generate a block of seq numbers
 
         String sequenceSql = "SELECT NEXTVAL ('" + sequenceName + "') FROM GENERATE_SERIES(1,?)";

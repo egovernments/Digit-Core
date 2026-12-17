@@ -4,6 +4,8 @@ package org.egov.user;
 import java.text.SimpleDateFormat;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import javax.annotation.PostConstruct;
 
@@ -31,6 +33,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurerAdapter
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 
 import lombok.extern.slf4j.Slf4j;
 import redis.clients.jedis.JedisShardInfo;
@@ -86,12 +89,25 @@ public class EgovUserApplication {
 
         ObjectMapper objectMapper = new ObjectMapper();
         objectMapper.setTimeZone(TimeZone.getTimeZone(timeZone));
+        objectMapper.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
         return objectMapper;
     }
 
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    // v2 bulk-create dedicated pool for parallel BCrypt hashing.
+    // Runs alongside v1 code paths without touching them.
+    @Bean(name = "bcryptPool")
+    public ExecutorService bcryptPool(
+            @Value("${egov.user.bulk.bcrypt.threads:4}") int threads) {
+        return Executors.newFixedThreadPool(threads, r -> {
+            Thread t = new Thread(r, "bcrypt-worker");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
     @Bean

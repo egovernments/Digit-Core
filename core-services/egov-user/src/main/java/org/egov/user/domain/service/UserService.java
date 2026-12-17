@@ -5,6 +5,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.egov.user.config.UserServiceConstants.USER_CLIENT_ID;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -41,22 +42,17 @@ import org.egov.user.persistence.dto.FailedLoginAttempt;
 import org.egov.user.persistence.repository.FileStoreRepository;
 import org.egov.user.persistence.repository.OtpRepository;
 import org.egov.user.persistence.repository.UserRepository;
+import org.egov.user.security.oauth2.custom.RegistrationTokenIssuer;
 import org.egov.user.web.contract.Otp;
 import org.egov.user.web.contract.OtpValidateRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.common.OAuth2AccessToken;
 import org.springframework.security.oauth2.common.exceptions.OAuth2Exception;
 import org.springframework.security.oauth2.provider.token.TokenStore;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
-import org.springframework.web.client.RestTemplate;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -74,9 +70,6 @@ public class UserService {
     private FileStoreRepository fileRepository;
     private EncryptionDecryptionUtil encryptionDecryptionUtil;
     private TokenStore tokenStore;
-
-    @Value("${egov.user.host}")
-    private String userHost;
 
     @Value("${account.unlock.cool.down.period.minutes}")
     private Long accountUnlockCoolDownPeriod;
@@ -104,7 +97,7 @@ public class UserService {
     private String defaultCountryCode;
 
     @Autowired
-    private RestTemplate restTemplate;
+    private RegistrationTokenIssuer registrationTokenIssuer;
 
     @Autowired
     private NotificationUtil notificationUtil;
@@ -210,20 +203,48 @@ public class UserService {
         searchCriteria.validate(isInterServiceCall);
 
         searchCriteria.setTenantId(userUtils.getStateLevelTenantForCitizen(searchCriteria.getTenantId(), searchCriteria.getType()));
+
+        // List precedence: if a bulk list is set alongside its scalar counterpart,
+        // the list wins and the scalar is cleared (with a warning). Prevents
+        // ambiguous "AND-them-together" behaviour when a caller sets both.
+        if (!isEmpty(searchCriteria.getUserNames()) && searchCriteria.getUserName() != null) {
+            log.warn("Both userName and userNames set on search — using userNames, dropping scalar userName");
+            searchCriteria.setUserName(null);
+        }
+        if (!isEmpty(searchCriteria.getMobileNumbers()) && searchCriteria.getMobileNumber() != null) {
+            log.warn("Both mobileNumber and mobileNumbers set on search — using mobileNumbers, dropping scalar mobileNumber");
+            searchCriteria.setMobileNumber(null);
+        }
+
         /* encrypt here / encrypted searchcriteria will be used for search*/
-        
+
         String altmobnumber=null;
-        
+
         if(searchCriteria.getMobileNumber()!=null) {
         	altmobnumber = searchCriteria.getMobileNumber();
         }
 
+        // Bulk-encrypt the list fields first (one HTTP call per non-empty list).
+        // The wrapped User objects go through the same SecurityPolicy
+        // ("User" → deterministic on username/mobileNumber), so ciphertext matches
+        // what the DB column already stores.
+        List<String> encryptedUserNames = encryptStringListAsUserField(
+                searchCriteria.getUserNames(), UserField.USERNAME);
+        List<String> encryptedMobileNumbers = encryptStringListAsUserField(
+                searchCriteria.getMobileNumbers(), UserField.MOBILE_NUMBER);
+
         searchCriteria = encryptionDecryptionUtil.encryptObject(searchCriteria, "User", UserSearchCriteria.class);
-        
+
+        // Put the bulk-encrypted lists back on the criteria after the object-level
+        // encryption call (that call ignores our two new list fields since they're
+        // not part of the "User" security policy).
+        searchCriteria.setUserNames(encryptedUserNames);
+        searchCriteria.setMobileNumbers(encryptedMobileNumbers);
+
         if(altmobnumber!=null) {
         	searchCriteria.setAlternatemobilenumber(altmobnumber);
         }
-        
+
         List<org.egov.user.domain.model.User> list = userRepository.findAll(searchCriteria);
 
         /* decrypt here / final reponse decrypted*/
@@ -306,30 +327,33 @@ public class UserService {
     public Object registerWithLogin(User user, RequestInfo requestInfo) {
         user.setActive(true);
         createCitizen(user, requestInfo);
-        return getAccess(user, user.getOtpReference());
+        return getAccess(user);
     }
 
-    private Object getAccess(User user, String password) {
+    /**
+     * Issues the access token for a citizen just created by registerWithLogin. The OTP was already
+     * validated (and consumed) while creating the user, so the token is created in-process rather than
+     * by calling /user/oauth/token, which always validates credentials.
+     */
+    private Object getAccess(User user) {
         log.info("Fetch access token for register with login flow");
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
-            headers.set("Authorization", "Basic ZWdvdi11c2VyLWNsaWVudDo=");
-            MultiValueMap<String, String> map = new LinkedMultiValueMap<>();
-            map.add("username", user.getUsername());
-            if (!isEmpty(password))
-                map.add("password", password);
-            else
-                map.add("password", user.getPassword());
-            map.add("grant_type", "password");
-            map.add("scope", "read");
-            map.add("tenantId", user.getTenantId());
-            map.add("isInternal", "true");
-            map.add("userType", UserType.CITIZEN.name());
+            User registeredUser = getUniqueUser(user.getUsername(), user.getTenantId(), UserType.CITIZEN);
 
-            HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<MultiValueMap<String, String>>(map,
-                    headers);
-            return restTemplate.postForEntity(userHost + "/user/oauth/token", request, Map.class).getBody();
+            List<org.egov.common.contract.request.Role> contractRoles = new ArrayList<>();
+            if (registeredUser.getRoles() != null) {
+                for (org.egov.user.domain.model.Role role : registeredUser.getRoles())
+                    contractRoles.add(org.egov.common.contract.request.Role.builder()
+                            .code(role.getCode()).name(role.getName()).build());
+            }
+            org.egov.common.contract.request.User userInfo = org.egov.common.contract.request.User.builder()
+                    .uuid(registeredUser.getUuid())
+                    .type(registeredUser.getType() != null ? registeredUser.getType().name() : null)
+                    .roles(contractRoles).build();
+            RequestInfo selfRequestInfo = RequestInfo.builder().userInfo(userInfo).build();
+            registeredUser = encryptionDecryptionUtil.decryptObject(registeredUser, "UserSelf", User.class, selfRequestInfo);
+
+            return registrationTokenIssuer.issueToken(registeredUser, user.getTenantId());
 
         } catch (Exception e) {
             log.error("Error occurred while logging-in via register flow", e);
@@ -374,13 +398,31 @@ public class UserService {
      */
     // TODO Fix date formats
     public User updateWithoutOtpValidation(User user, RequestInfo requestInfo) {
+        // Deployed contract preserved exactly: a password is mandatory on this path, so the public
+        // /_updatenovalidate API keeps rejecting a null password. Only the SSO callers, which build
+        // the User from JWT claims and carry no password, opt into the relaxation below.
+        return updateWithoutOtpValidation(user, requestInfo, false);
+    }
+
+    /**
+     * @param preserveExistingPasswordIfAbsent when true, a null password keeps the stored hash rather
+     *        than being rejected by {@link #validatePassword(String)}. Intended ONLY for the SSO
+     *        paths; every other caller must use the two-argument overload so the deployed,
+     *        QA-signed-off behaviour of this shared method is unchanged.
+     */
+    public User updateWithoutOtpValidation(User user, RequestInfo requestInfo,
+                                           boolean preserveExistingPasswordIfAbsent) {
         mobileNumberValidator.validateAndSetMobileNumbers(user, requestInfo);
         final User existingUser = getUserByUuid(user.getUuid());
         user.setTenantId(userUtils.getStateLevelTenantForCitizen(user.getTenantId(), user.getType()));
         validateUserRoles(user);
         user.validateUserModification();
-        validatePassword(user.getPassword());
-        user.setPassword(encryptPwd(user.getPassword()));
+        if (preserveExistingPasswordIfAbsent && user.getPassword() == null) {
+            user.setPassword(existingUser.getPassword());
+        } else {
+            validatePassword(user.getPassword());
+            user.setPassword(encryptPwd(user.getPassword()));
+        }
         /* encrypt */
         user = encryptionDecryptionUtil.encryptObject(user, "User", User.class);
         userRepository.update(user, existingUser,requestInfo.getUserInfo().getId(), requestInfo.getUserInfo().getUuid() );
@@ -692,5 +734,58 @@ public class UserService {
         return defaultCountryCode;
     }
 
+    private enum UserField { USERNAME, MOBILE_NUMBER }
+
+    /**
+     * Bulk-encrypt a list of plaintext values (usernames or mobile numbers)
+     * by wrapping them into transient User objects and passing the list
+     * through {@link EncryptionDecryptionUtil#encryptObject} — which detects
+     * the Collection and issues ONE HTTP call to enc-service for the whole
+     * list. Since the "User" SecurityPolicy uses deterministic encryption
+     * for both fields, the resulting ciphertexts match what's stored in
+     * eg_user and can be used directly in a WHERE ... IN (...) clause.
+     */
+    @SuppressWarnings("unchecked")
+    private List<String> encryptStringListAsUserField(List<String> values, UserField field) {
+        if (values == null || values.isEmpty()) return values;
+
+        List<User> wrappers = values.stream()
+                .map(v -> {
+                    User u = User.builder().build();
+                    if (field == UserField.USERNAME) u.setUsername(v);
+                    else u.setMobileNumber(v);
+                    return u;
+                })
+                .collect(Collectors.toList());
+
+        List<User> encrypted = (List<User>) encryptionDecryptionUtil
+                .encryptObject(wrappers, "User", User.class);
+
+        return encrypted.stream()
+                .map(u -> field == UserField.USERNAME ? u.getUsername() : u.getMobileNumber())
+                .collect(Collectors.toList());
+    }
+
+    public User getUniqueUser(String issuer, String subject, String tenantId, UserType userType) {
+        UserSearchCriteria criteria = UserSearchCriteria.builder()
+                .idpIssuer(issuer)
+                .idpSubject(subject)
+                .tenantId(userUtils.getStateLevelTenantForCitizen(tenantId, userType))
+                .type(userType)
+                .build();
+
+        if (isEmpty(subject) || isEmpty(tenantId) || isNull(userType)) {
+            log.error("Invalid lookup, mandatory fields are absent");
+            throw new UserNotFoundException(criteria);
+        }
+
+        criteria = encryptionDecryptionUtil.encryptObject(criteria, "User", UserSearchCriteria.class);
+        List<User> users = userRepository.findAll(criteria);
+        if (users.isEmpty())
+            throw new UserNotFoundException(criteria);
+        if (users.size() > 1)
+            throw new DuplicateUserNameException(criteria);
+        return users.get(0);
+    }
 
 }
