@@ -135,11 +135,28 @@ public class MdmsDataValidator {
      * @param schemaObject
      * @param mdms
      */
-    private void validateReference(JSONObject schemaObject, Mdms mdms) {
-        if (schemaObject.has(X_REFERENCE_SCHEMA_KEY)) {
-            org.json.JSONArray referenceSchema = (org.json.JSONArray) schemaObject.get(X_REFERENCE_SCHEMA_KEY);
+   private void validateReference(JSONObject schemaObject, Mdms mdms) {
+   if (!schemaObject.has(X_REFERENCE_SCHEMA_KEY)) {
+    return;
+}
 
-            if (referenceSchema != null && referenceSchema.length() > 0) {
+Object value = schemaObject.get(X_REFERENCE_SCHEMA_KEY);
+
+if (value instanceof JSONObject
+        && ((JSONObject) value).length() == 0) {
+    return;
+}
+
+if (!(value instanceof org.json.JSONArray)) {
+    throw new CustomException(
+        "REFERENCE_VALIDATION_ERR",
+        "x-ref-schema must be an array"
+    );
+}
+
+org.json.JSONArray referenceSchema = (org.json.JSONArray) value;
+
+        if (referenceSchema.length() > 0) {
                 JsonNode mdmsData = mdms.getData();
 
                 IntStream.range(0, referenceSchema.length()).forEach(i -> {
@@ -177,7 +194,7 @@ public class MdmsDataValidator {
                 });
             }
         }
-    }
+    
 
     /**
      * This method takes the reference object provided in the data create request, type casts it into String
