@@ -53,6 +53,15 @@ public class SchemaDefinitionValidator {
     private void validateSchemaAttributes(JsonNode definition, Map<String, String> errorMap) {
         JSONObject schemaObject = new JSONObject(definition.toString());
 
+        if (schemaObject.has(X_REFERENCE_SCHEMA_KEY)) {
+            Object references = schemaObject.get(X_REFERENCE_SCHEMA_KEY);
+            // Accept the legacy empty object, but reject other non-array values, including null.
+            if (!(references instanceof org.json.JSONArray)
+                    && !(references instanceof JSONObject && ((JSONObject) references).length() == 0)) {
+                errorMap.put("INVALID_X_REF_SCHEMA", "x-ref-schema must be an array or an empty object");
+            }
+        }
+
         // Check if the incoming schema definition has "required" key and at least one value against it
         if(!schemaObject.has(REQUIRED_KEY) || ((org.json.JSONArray) schemaObject.get(REQUIRED_KEY)).length() == 0){
             errorMap.put(REQUIRED_ATTRIBUTE_LIST_ERR_CODE, REQUIRED_ATTRIBUTE_LIST_EMPTY_MSG);

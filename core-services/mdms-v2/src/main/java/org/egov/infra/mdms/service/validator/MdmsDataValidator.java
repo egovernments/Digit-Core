@@ -136,46 +136,55 @@ public class MdmsDataValidator {
      * @param mdms
      */
     private void validateReference(JSONObject schemaObject, Mdms mdms) {
-        if (schemaObject.has(X_REFERENCE_SCHEMA_KEY)) {
-            org.json.JSONArray referenceSchema = (org.json.JSONArray) schemaObject.get(X_REFERENCE_SCHEMA_KEY);
+        if (!schemaObject.has(X_REFERENCE_SCHEMA_KEY)) {
+            return;
+        }
 
-            if (referenceSchema != null && referenceSchema.length() > 0) {
-                JsonNode mdmsData = mdms.getData();
+        Object value = schemaObject.get(X_REFERENCE_SCHEMA_KEY);
+        if (value instanceof JSONObject && ((JSONObject) value).length() == 0) {
+            return;
+        }
 
-                IntStream.range(0, referenceSchema.length()).forEach(i -> {
-                    Set<String> uniqueIdentifiersForRefVerification = new HashSet<>();
+        if (!(value instanceof org.json.JSONArray)) {
+            throw new CustomException(
+                    "REFERENCE_VALIDATION_ERR",
+                    "x-ref-schema must be an array or an empty object"
+            );
+        }
 
-                    JSONObject jsonObject = referenceSchema.getJSONObject(i);
-                    String refFieldPath = jsonObject.getString(FIELD_PATH_KEY);
-                    String schemaCode = jsonObject.getString(SCHEMA_CODE_KEY);
-                    Object refResult = JsonPath.read(mdmsData.toString(), CompositeUniqueIdentifierGenerationUtil.getJsonPathExpressionFromDotSeparatedPath(refFieldPath));
+        org.json.JSONArray referenceSchema = (org.json.JSONArray) value;
+        if (referenceSchema.length() > 0) {
+            JsonNode mdmsData = mdms.getData();
+            IntStream.range(0, referenceSchema.length()).forEach(i -> {
+                Set<String> uniqueIdentifiersForRefVerification = new HashSet<>();
+                JSONObject jsonObject = referenceSchema.getJSONObject(i);
+                String refFieldPath = jsonObject.getString(FIELD_PATH_KEY);
+                String schemaCode = jsonObject.getString(SCHEMA_CODE_KEY);
+                Object refResult = JsonPath.read(mdmsData.toString(), CompositeUniqueIdentifierGenerationUtil.getJsonPathExpressionFromDotSeparatedPath(refFieldPath));
 
-                    addTypeCastedUniqueIdentifiersToVerificationSet(refResult, uniqueIdentifiersForRefVerification);
-                    List<String> subTenantListForFallback = FallbackUtil.getSubTenantListForFallBack(mdms.getTenantId());
+                addTypeCastedUniqueIdentifiersToVerificationSet(refResult, uniqueIdentifiersForRefVerification);
+                List<String> subTenantListForFallback = FallbackUtil.getSubTenantListForFallBack(mdms.getTenantId());
+                Boolean isRefDataFound = Boolean.FALSE;
 
-                    Boolean isRefDataFound = Boolean.FALSE;
+                for (String subTenant : subTenantListForFallback) {
+                    List<Mdms> moduleMasterData = mdmsDataRepository.searchV2(
+                            MdmsCriteriaV2.builder()
+                                    .tenantId(subTenant)
+                                    .uniqueIdentifiersForRefVerification(uniqueIdentifiersForRefVerification)
+                                    .isActive(Boolean.TRUE)
+                                    .schemaCode(schemaCode)
+                                    .build());
 
-                    for(String subTenant : subTenantListForFallback) {
-                        List<Mdms> moduleMasterData = mdmsDataRepository.searchV2(
-                                MdmsCriteriaV2.builder()
-                                        .tenantId(subTenant)
-                                        .uniqueIdentifiersForRefVerification(uniqueIdentifiersForRefVerification)
-                                        .isActive(Boolean.TRUE)
-                                        .schemaCode(schemaCode)
-                                        .build());
-
-                        if (moduleMasterData.size() == uniqueIdentifiersForRefVerification.size()) {
-                            isRefDataFound = Boolean.TRUE;
-                            break;
-                        }
+                    if (moduleMasterData.size() == uniqueIdentifiersForRefVerification.size()) {
+                        isRefDataFound = Boolean.TRUE;
+                        break;
                     }
+                }
 
-                    if(!isRefDataFound) {
-                        throw new CustomException("REFERENCE_VALIDATION_ERR", "Provided reference value does not exist in database");
-                    }
-
-                });
-            }
+                if (!isRefDataFound) {
+                    throw new CustomException("REFERENCE_VALIDATION_ERR", "Provided reference value does not exist in database");
+                }
+            });
         }
     }
 
