@@ -55,7 +55,7 @@ class BoundaryEntityRowMapperTest {
         assertEquals("b1", result.get(0).getId());
 
         // Confirms readTree was never called on null input — mapper wasn't even touched
-        verify(mapper, never()).readTree(anyString());
+        verifyNoInteractions(mapper);
     }
 
 
